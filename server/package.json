@@ -1,0 +1,26 @@
+{
+  "name": "carniceria-turnos-server",
+  "version": "1.0.0",
+  "description": "Servidor WebSocket para sincronización de turnos en red local",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "pm2-start": "pm2 start server.js --name \"carniceria-turnos\" --watch",
+    "pm2-stop": "pm2 stop carniceria-turnos",
+    "pm2-restart": "pm2 restart carniceria-turnos",
+    "pm2-logs": "pm2 logs carniceria-turnos",
+    "pm2-status": "pm2 status",
+    "pm2-delete": "pm2 delete carniceria-turnos"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "ws": "^8.16.0"
+  },
+  "devDependencies": {
+    "pm2": "^5.3.0"
+  },
+  "engines": {
+    "node": ">=16.0.0"
+  }
+}

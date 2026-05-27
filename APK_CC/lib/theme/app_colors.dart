@@ -1,0 +1,151 @@
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Paleta de colores de la aplicación (Material 3).
+/// Se rediseñó para ser completamente parametrizable mediante un Singleton mutable,
+/// manteniendo compatibilidad con la interfaz estática para evitar refactorizaciones pesadas.
+class AppColors {
+  // Instancia global compartida
+  static AppColors instance = AppColors();
+
+  // Campos privados mutables de la paleta
+  Color _primaryColor;
+  Color _secondaryColor;
+  Color _backgroundColor;
+  Color _surfaceColor;
+  Color _accentColor;
+  Color _darkBackgroundColor;
+
+  // Persistencia local para los colores modificados
+  SharedPreferences? _prefs;
+
+  /// Constructor parametrizable con los colores por defecto especificados por el usuario.
+  AppColors({
+    Color primaryColor = const Color(0xFF24306E),
+    Color secondaryColor = const Color(0xFF001756),
+    Color backgroundColor = const Color(0xFFEFF0F4),
+    Color surfaceColor = const Color(0xFFFFFFFF),
+    Color accentColor = const Color(0xFF4880FF),
+    Color darkBackgroundColor = const Color(0xFF010A23),
+  })  : _primaryColor = primaryColor,
+        _secondaryColor = secondaryColor,
+        _backgroundColor = backgroundColor,
+        _surfaceColor = surfaceColor,
+        _accentColor = accentColor,
+        _darkBackgroundColor = darkBackgroundColor;
+
+  /// Inicializa la instancia con las preferencias guardadas.
+  void initialize(SharedPreferences prefs) {
+    _prefs = prefs;
+    final String? primaryHex = _prefs?.getString('theme_primary_color');
+    final String? secondaryHex = _prefs?.getString('theme_secondary_color');
+    final String? backgroundHex = _prefs?.getString('theme_background_color');
+    final String? surfaceHex = _prefs?.getString('theme_surface_color');
+    final String? accentHex = _prefs?.getString('theme_accent_color');
+    final String? darkBgHex = _prefs?.getString('theme_dark_background_color');
+
+    if (primaryHex != null) _primaryColor = _parseHex(primaryHex);
+    if (secondaryHex != null) _secondaryColor = _parseHex(secondaryHex);
+    if (backgroundHex != null) _backgroundColor = _parseHex(backgroundHex);
+    if (surfaceHex != null) _surfaceColor = _parseHex(surfaceHex);
+    if (accentHex != null) _accentColor = _parseHex(accentHex);
+    if (darkBgHex != null) _darkBackgroundColor = _parseHex(darkBgHex);
+  }
+
+  // ==========================================
+  // GETTERS ESTÁTICOS COMPATIBLES
+  // ==========================================
+
+  // Colores Principales (Estética Corporativa Retail)
+  static Color get primary => instance._primaryColor;
+  static Color get secondary => instance._secondaryColor;
+  static Color get accent => instance._accentColor;
+
+  // Colores del Kiosco Digital (Fondo Claro parametrizado)
+  static Color get kioskBackground => instance._backgroundColor;
+  static Color get kioskSurface => instance._surfaceColor;
+  static Color get kioskTextPrimary => instance._secondaryColor; // Azul marino oscuro para legibilidad
+  static Color get kioskTextSecondary => instance._primaryColor.withValues(alpha: 0.7);
+  static Color get kioskCardBorder => instance._primaryColor.withValues(alpha: 0.12);
+  static Color get keyboardButtonBg => instance._backgroundColor;
+  static Color get keyboardConfirmBg => const Color(0xFF2B8A3E); // Éxito (Verde)
+  static Color get keyboardDeleteBg => const Color(0xFFC92A2A); // Error (Rojo)
+
+  // Colores del Visor LED (Fondo Oscuro Profundo parametrizado)
+  static Color get ledBackground => instance._darkBackgroundColor;
+  static Color get ledCardBackground => instance._secondaryColor.withValues(alpha: 0.2); // Basado en el secundario
+  static Color get ledNeonCyan => instance._accentColor; // Acento de neón (Azul vibrante)
+  static Color get ledNeonGreen => const Color(0xFF00E676);
+  static Color get ledTextPrimary => instance._surfaceColor;
+  static Color get ledTextSecondary => instance._backgroundColor.withValues(alpha: 0.7);
+
+  // Colores del Panel de Control (Carnicero)
+  static Color get controlBackground => instance._backgroundColor;
+  static Color get controlCardBg => instance._surfaceColor;
+  static Color get controlTextPrimary => instance._secondaryColor;
+  static Color get controlTextSecondary => instance._primaryColor.withValues(alpha: 0.8);
+  static Color get controlButtonBg => instance._accentColor;
+  static Color get controlButtonActive => instance._secondaryColor;
+
+  // Colores Comunes del Sistema
+  static Color get error => const Color(0xFFFA5252);
+  static Color get success => const Color(0xFF40C057);
+  static Color get white => Colors.white;
+  static Color get transparent => Colors.transparent;
+
+  // Notificador reactivo global para avisar a la aplicación que la paleta ha cambiado en caliente.
+  static final ValueNotifier<int> themeNotifier = ValueNotifier<int>(0);
+
+  // ==========================================
+  // MÉTODOS DE PARAMETRIZACIÓN
+  // ==========================================
+
+  /// Actualiza la paleta de colores dinámicamente desde un mapa de cadenas hexadecimales.
+  /// Útil para integraciones de API o configuraciones remotas.
+  void updateFromMap(Map<String, String> hexMap) {
+    if (hexMap.containsKey('primaryColor')) {
+      final String hex = hexMap['primaryColor']!;
+      _primaryColor = _parseHex(hex);
+      _prefs?.setString('theme_primary_color', hex);
+    }
+    if (hexMap.containsKey('secondaryColor')) {
+      final String hex = hexMap['secondaryColor']!;
+      _secondaryColor = _parseHex(hex);
+      _prefs?.setString('theme_secondary_color', hex);
+    }
+    if (hexMap.containsKey('backgroundColor')) {
+      final String hex = hexMap['backgroundColor']!;
+      _backgroundColor = _parseHex(hex);
+      _prefs?.setString('theme_background_color', hex);
+    }
+    if (hexMap.containsKey('surfaceColor')) {
+      final String hex = hexMap['surfaceColor']!;
+      _surfaceColor = _parseHex(hex);
+      _prefs?.setString('theme_surface_color', hex);
+    }
+    if (hexMap.containsKey('accentColor')) {
+      final String hex = hexMap['accentColor']!;
+      _accentColor = _parseHex(hex);
+      _prefs?.setString('theme_accent_color', hex);
+    }
+    if (hexMap.containsKey('darkBackgroundColor')) {
+      final String hex = hexMap['darkBackgroundColor']!;
+      _darkBackgroundColor = _parseHex(hex);
+      _prefs?.setString('theme_dark_background_color', hex);
+    }
+    
+    // Dispara la reconstrucción reactiva en el widget raíz (main.dart)
+    themeNotifier.value++;
+  }
+
+  /// Convierte una cadena Hexadecimal (#RRGGBB o RRGGBB) a una instancia de [Color] de Flutter.
+  static Color _parseHex(String hexStr) {
+    final buffer = StringBuffer();
+    // Agrega el canal Alpha (FF) si es omitido
+    if (hexStr.length == 6 || hexStr.length == 7) {
+      buffer.write('ff');
+    }
+    buffer.write(hexStr.replaceFirst('#', ''));
+    return Color(int.parse(buffer.toString(), radix: 16));
+  }
+}
