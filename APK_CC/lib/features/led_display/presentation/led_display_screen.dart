@@ -1,40 +1,20 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter_tts/flutter_tts.dart';
+import '../../../core/models/producto_carrusel.dart';
 import '../../../core/services/role_service.dart';
 import '../../../core/services/queue_manager.dart';
+import '../../../core/services/vitrina_controller.dart';
 import '../../../core/utils/responsive_utils.dart';
+import '../../../widgets/dynamic_store_logo.dart';
 import '../../role_selection/presentation/role_selection_screen.dart';
-
-// Modelo de datos de oferta promocional
-class Offer {
-  final int id;
-  final String img;
-  final String badge;
-  final Color badgeColor;
-  final String title;
-  final String desc;
-  final String price;
-  final String unit;
-  final String tag;
-  final IconData icon;
-
-  const Offer({
-    required this.id,
-    required this.img,
-    required this.badge,
-    required this.badgeColor,
-    required this.title,
-    required this.desc,
-    required this.price,
-    required this.unit,
-    required this.tag,
-    required this.icon,
-  });
-}
 
 /// Pantalla 2: Visor LED (Diseñado para Televisores/Smart TVs).
 /// Sincronizado en tiempo real con 3 columnas premium, animaciones triples y reproducción de campana.
+/// Los carruseles ahora consumen datos dinámicos del VitrinaController vía ValueNotifier.
 class LedDisplayScreen extends StatefulWidget {
   final RoleService roleService;
   final QueueManager queueManager;
@@ -54,100 +34,27 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
   late final AnimationController _animationController;
   late final Animation<double> _scaleAnimation;
   late final AudioPlayer _audioPlayer;
+  late final FlutterTts _flutterTts;
   int _animationRepetitions = 0;
   DateTime _currentTime = DateTime.now();
   late final Timer _clockTimer;
-
-  // Lista de Ofertas A (Carrusel Izquierda)
-  final List<Offer> _offersA = [
-    const Offer(
-      id: 1,
-      img:
-          "https://images.unsplash.com/photo-1723893905879-0e309c2a8e06?w=900&h=600&fit=crop&auto=format",
-      badge: "OFERTA DEL DÍA",
-      badgeColor: Color(0xFFD32F2F),
-      title: "Bistec de Res Premium",
-      desc: "Corte especial seleccionado\npor nuestros maestros carniceros",
-      price: "\$8.500",
-      unit: "/ kg",
-      tag: "Recién llegado",
-      icon: Icons.star_rounded,
-    ),
-    const Offer(
-      id: 2,
-      img:
-          "https://images.unsplash.com/photo-1690983325551-b922137727be?w=900&h=600&fit=crop&auto=format",
-      badge: "SUPER PRECIO",
-      badgeColor: Color(0xFFB71C1C),
-      title: "Lomo Fino con Especias",
-      desc: "Marinado artesanal\ncon hierbas y ajo fresco",
-      price: "\$12.900",
-      unit: "/ kg",
-      tag: "Más vendido",
-      icon: Icons.local_fire_department_rounded,
-    ),
-    const Offer(
-      id: 3,
-      img:
-          "https://images.unsplash.com/photo-1603048297172-c92544798d5a?w=900&h=600&fit=crop&auto=format",
-      badge: "2X1 HOY",
-      badgeColor: Color(0xFFFF6F00),
-      title: "Chuleta de Cerdo Ahumada",
-      desc: "Proceso de ahumado\ntradición de 20 años",
-      price: "\$6.200",
-      unit: "/ kg",
-      tag: "Tiempo limitado",
-      icon: Icons.hourglass_empty_rounded,
-    ),
-  ];
-
-  // Lista de Ofertas B (Carrusel Derecha)
-  final List<Offer> _offersB = [
-    const Offer(
-      id: 4,
-      img:
-          "https://images.unsplash.com/photo-1607623814075-e51df1bdc82f?w=900&h=1200&fit=crop&auto=format",
-      badge: "NUEVO",
-      badgeColor: Color(0xFF1565C0),
-      title: "Pechuga Rellena",
-      desc: "Con queso y champiñones\nal estilo de la casa",
-      price: "\$7.200",
-      unit: "/ kg",
-      tag: "Chef recomienda",
-      icon: Icons.workspace_premium_rounded,
-    ),
-    const Offer(
-      id: 5,
-      img:
-          "https://images.unsplash.com/photo-1690983330536-3b0089d07cf9?w=900&h=1200&fit=crop&auto=format",
-      badge: "PROMO 3X2",
-      badgeColor: Color(0xFF6A1B9A),
-      title: "Costillas BBQ",
-      desc: "Marinado 24 horas\nreceta artesanal exclusiva",
-      price: "\$11.500",
-      unit: "/ kg",
-      tag: "Más vendido",
-      icon: Icons.local_fire_department_rounded,
-    ),
-    const Offer(
-      id: 6,
-      img:
-          "https://images.unsplash.com/photo-1551028150-64b9f398f678?w=900&h=1200&fit=crop&auto=format",
-      badge: "HOY -30%",
-      badgeColor: Color(0xFF00695C),
-      title: "Filete de Cerdo",
-      desc: "Corte fino premium\nsin grasa, listo para cocinar",
-      price: "\$9.100",
-      unit: "/ kg",
-      tag: "Tiempo limitado",
-      icon: Icons.hourglass_empty_rounded,
-    ),
-  ];
+  bool _audioEnabled = true;
+  bool _audioPreloaded = false;
+  bool _ttsEnabled = true; // Text-to-Speech habilitado
+  bool _ttsInitialized = false;
+  
+  // Para detección de triple tap en el logo
+  int _logoTapCount = 0;
+  Timer? _logoTapTimer;
 
   @override
   void initState() {
     super.initState();
     _audioPlayer = AudioPlayer();
+    _flutterTts = FlutterTts();
+
+    // Inicializar TTS
+    _initializeTts();
 
     // Configura la animación de latido
     _animationController = AnimationController(
@@ -190,6 +97,24 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
 
     // Escucha cambios de turno para animar y reproducir sonido
     widget.queueManager.currentTicketNotifier.addListener(_handleTicketChange);
+
+    // Precargar audio para web (mejora performance y evita retrasos)
+    if (kIsWeb) {
+      _preloadAudio();
+    }
+  }
+
+  /// Precarga el audio para evitar retrasos en la reproducción (especialmente en web)
+  Future<void> _preloadAudio() async {
+    try {
+      // En web, usar AudioCache es más confiable
+      await _audioPlayer.setSource(AssetSource('sounds/level-up.mp3'));
+      _audioPreloaded = true;
+      debugPrint('Audio precargado exitosamente');
+    } catch (e) {
+      debugPrint('Error precargando audio: $e');
+      _audioPreloaded = false;
+    }
   }
 
   @override
@@ -200,23 +125,245 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
     _clockTimer.cancel();
     _animationController.dispose();
     _audioPlayer.dispose();
+    _flutterTts.stop();
+    _logoTapTimer?.cancel(); // Limpiar timer de triple tap
     super.dispose();
+  }
+
+  /// Inicializa el TTS nativo
+  Future<void> _initializeTts() async {
+    try {
+      // Configurar TTS para español
+      await _flutterTts.setLanguage("es-ES");
+      await _flutterTts.setSpeechRate(0.9); // Velocidad normal
+      await _flutterTts.setVolume(1.0); // Volumen máximo
+      await _flutterTts.setPitch(1.0); // Tono normal
+      
+      _ttsInitialized = true;
+      debugPrint('TTS inicializado correctamente');
+    } catch (e) {
+      debugPrint('Error inicializando TTS: $e');
+      _ttsInitialized = false;
+      _ttsEnabled = false;
+    }
   }
 
   /// Dispara el sonido y la animación de pulso repetida exactamente 3 veces.
   void _handleTicketChange() {
-    if (mounted) {
+    if (mounted && _audioEnabled) {
       // 1. Reproducir sonido de campana
-      try {
-        _audioPlayer.play(AssetSource('sounds/bell.wav'));
-      } catch (e) {
-        debugPrint('Error reproduciendo sonido: $e');
-      }
+      _playSound().then((_) {
+        // 2. Después de que termine el sonido, decir el número de turno
+        _speakTicketNumber();
+      });
 
-      // 2. Reiniciar repeticiones de la animación de escala
+      // 3. Reiniciar repeticiones de la animación de escala
       _animationRepetitions = 0;
       _playTripleAnimation();
     }
+  }
+
+  /// Reproduce el sonido con manejo mejorado para web
+  Future<void> _playSound() async {
+    if (!_audioEnabled) return;
+    
+    try {
+      if (kIsWeb) {
+        // En web: usar setSource si ya está precargado, o precargar y reproducir
+        if (_audioPreloaded) {
+          await _audioPlayer.resume();
+        } else {
+          await _audioPlayer.setSource(AssetSource('sounds/level-up.mp3'));
+          await _audioPlayer.resume();
+          _audioPreloaded = true;
+        }
+      } else {
+        // En móvil: método tradicional - reproducir y esperar a que termine
+        await _audioPlayer.play(AssetSource('sounds/level-up.mp3'));
+        
+        // Esperar aproximadamente la duración del sonido (1.5 segundos)
+        await Future.delayed(const Duration(milliseconds: 1500));
+      }
+    } catch (e) {
+      debugPrint('Error reproduciendo sonido: $e');
+      // Si falla en web, intentar precargar para el próximo intento
+      if (kIsWeb && !_audioPreloaded) {
+        _preloadAudio();
+      }
+    }
+  }
+
+  /// Alterna el estado de audio (silenciar/activar)
+  void _toggleAudio() {
+    setState(() {
+      _audioEnabled = !_audioEnabled;
+    });
+  }
+
+  /// Usa Text-to-Speech para decir el número de turno actual (solo en web)
+  Future<void> _speakTicketNumber() async {
+    if (!_ttsEnabled || !_ttsInitialized) {
+      debugPrint('TTS no habilitado o no inicializado: _ttsEnabled=$_ttsEnabled, _ttsInitialized=$_ttsInitialized');
+      return;
+    }
+    
+    final currentTicket = widget.queueManager.currentTicketNotifier.value;
+    final ticketText = _getTicketSpeechText(currentTicket);
+    
+    debugPrint('TTS solicitado para turno: $currentTicket - Texto: "$ticketText"');
+    
+    try {
+      // Hablar el número de turno
+      await _flutterTts.speak(ticketText);
+      debugPrint('TTS ejecutado correctamente: $ticketText');
+    } catch (e) {
+      debugPrint('Error en TTS: $e');
+    }
+  }
+
+  /// Función para probar el TTS manualmente
+  Future<void> _testTts() async {
+    debugPrint('=== PRUEBA MANUAL DE TTS ===');
+    
+    if (!_ttsInitialized) {
+      _showTtsTestResult('TTS no inicializado');
+      return;
+    }
+    
+    try {
+      // Probar con varios números para demostrar la funcionalidad
+      await _flutterTts.speak('Prueba de voz. Turno uno.');
+      await Future.delayed(const Duration(milliseconds: 800));
+      await _flutterTts.speak('Turno diez.');
+      await Future.delayed(const Duration(milliseconds: 800));
+      await _flutterTts.speak('Turno veinticinco.');
+      await Future.delayed(const Duration(milliseconds: 800));
+      await _flutterTts.speak('Turno noventa y nueve.');
+      
+      _showTtsTestResult('TTS funcionando correctamente');
+    } catch (e) {
+      debugPrint('Error en prueba TTS: $e');
+      _showTtsTestResult('Error en TTS: $e');
+    }
+  }
+  
+  /// Muestra resultado de prueba TTS
+  void _showTtsTestResult(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'TTS Test: $message',
+          style: const TextStyle(fontSize: 14),
+        ),
+        duration: const Duration(seconds: 3),
+        backgroundColor: const Color(0xFF2196F3),
+      ),
+    );
+  }
+
+  /// Verifica soporte de TTS
+  void _checkTtsSupport() {
+    debugPrint('Verificando soporte TTS...');
+    
+    if (kIsWeb) {
+      debugPrint('⚠️ TTS web requiere interacción del usuario en algunos navegadores/TV');
+    } else {
+      debugPrint('✅ TTS nativo disponible para Android');
+    }
+  }
+
+  /// Convierte el número de turno a texto para TTS en español
+  String _getTicketSpeechText(int ticketNumber) {
+    return 'Turno ${_numberToSpanish(ticketNumber)}';
+  }
+
+  /// Convierte un número a palabras en español
+  String _numberToSpanish(int number) {
+    if (number < 0 || number > 99) {
+      return number.toString(); // Fallback para números fuera de rango
+    }
+    
+    // Números del 0 al 15 tienen nombres especiales
+    const units = [
+      'cero', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve',
+      'diez', 'once', 'doce', 'trece', 'catorce', 'quince'
+    ];
+    
+    // Números especiales del 16 al 19
+    const specialTeens = [
+      'dieciséis', 'diecisiete', 'dieciocho', 'diecinueve'
+    ];
+    
+    // Decenas
+    const tens = [
+      '', '', 'veinte', 'treinta', 'cuarenta', 'cincuenta', 
+      'sesenta', 'setenta', 'ochenta', 'noventa'
+    ];
+    
+    // Números del 0 al 15
+    if (number <= 15) {
+      return units[number];
+    }
+    
+    // Números del 16 al 19
+    if (number <= 19) {
+      return specialTeens[number - 16];
+    }
+    
+    // Números del 20 al 99
+    final ten = number ~/ 10;
+    final unit = number % 10;
+    
+    if (unit == 0) {
+      // Números redondos: veinte, treinta, etc.
+      return tens[ten];
+    } else if (ten == 2) {
+      // Veintiuno, veintidós, etc.
+      final unitName = units[unit];
+      if (unit == 1) return 'veintiuno';
+      if (unit == 2) return 'veintidós';
+      if (unit == 3) return 'veintitrés';
+      if (unit == 6) return 'veintiséis';
+      return 'veinti$unitName';
+    } else {
+      // Treinta y uno, cuarenta y dos, etc.
+      final tenName = tens[ten];
+      final unitName = units[unit];
+      return '$tenName y $unitName';
+    }
+  }
+
+  /// Widget para cargar imágenes de logos que funcione en web y móvil
+  Widget _buildLogoImage(String assetPath, double size) {
+    debugPrint('Cargando logo: $assetPath');
+    
+    return Image.asset(
+      assetPath,
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.high,
+      errorBuilder: (context, error, stackTrace) {
+        debugPrint('ERROR cargando logo $assetPath: $error');
+        
+        // Fallback - mostrar iniciales
+        return Container(
+          width: size,
+          height: size,
+          color: Colors.white,
+          child: Center(
+            child: Text(
+              assetPath.contains('klk') ? 'KLK' : 'FP',
+              style: TextStyle(
+                color: const Color(0xFFD32F2F),
+                fontSize: size * 0.3,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   void _playTripleAnimation() {
@@ -237,6 +384,58 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
           roleService: widget.roleService,
           queueManager: widget.queueManager,
         ),
+      ),
+    );
+  }
+
+  /// Maneja el triple tap en el logo para salir del modo kiosco
+  void _handleLogoTap() {
+    // Cancelar timer anterior si existe
+    _logoTapTimer?.cancel();
+    
+    // Incrementar contador
+    _logoTapCount++;
+    
+    // Mostrar feedback visual
+    if (_logoTapCount == 1) {
+      // Primer tap - mostrar mensaje
+      _showTapFeedback('Toca 2 veces más para salir');
+    } else if (_logoTapCount == 2) {
+      // Segundo tap
+      _showTapFeedback('Una vez más para salir');
+    } else if (_logoTapCount >= 3) {
+      // Triple tap completado - salir del modo kiosco
+      _logoTapCount = 0;
+      _resetDeviceRole();
+      return;
+    }
+    
+    // Configurar timer para resetear contador después de 1.5 segundos
+    _logoTapTimer = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted) {
+        setState(() {
+          _logoTapCount = 0;
+        });
+      }
+    });
+  }
+
+  /// Muestra feedback visual para los taps
+  void _showTapFeedback(String message) {
+    // Mostrar snackbar o algún feedback
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          message,
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        duration: const Duration(milliseconds: 800),
+        backgroundColor: const Color(0xFFD32F2F),
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.all(20),
       ),
     );
   }
@@ -298,9 +497,9 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
       body: SafeArea(
         child: Column(
           children: [
-            // ─── BARRA SUPERIOR (Encabezado con logos y reloj, SIN SISTEMA ACTIVO) ───
+            // ─── BARRA SUPERIOR (Encabezado con logo dinámico y reloj) ───
             Container(
-              height: context.isTv ? context.hp(9.5) : context.hp(7.5),
+              height: context.isTv ? context.hp(12.0) : context.hp(9.0), // Aumentado
               padding: EdgeInsets.symmetric(horizontal: context.wp(4.0)),
               decoration: const BoxDecoration(
                 color: Color(0xFF0E0E0E),
@@ -311,30 +510,55 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  // Logo e Identificación
+                  // Logo e Identificación (con logo dinámico del VitrinaController)
                   GestureDetector(
-                    onLongPress: _resetDeviceRole,
+                    onTap: _handleLogoTap, // Triple tap para salir
+                    onLongPress: _resetDeviceRole, // Long press existente
                     child: Row(
                       children: [
-                        Container(
-                          width: context.isTv ? 52 : 38,
-                          height: context.isTv ? 52 : 38,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFD32F2F),
-                            borderRadius: BorderRadius.circular(10),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0xFFD32F2F),
-                                blurRadius: 15,
-                                offset: Offset(0, 0),
+                        // Logos de Full Pollo y KLK uno al lado del otro
+                        Row(
+                          children: [
+                            // Logo Full Pollo DINÁMICO (se puede cambiar desde vitrina)
+                            Container(
+                              width: context.isTv ? 60.0 : 45.0,
+                              height: context.isTv ? 60.0 : 45.0,
+                              margin: const EdgeInsets.only(right: 8),
+                              decoration: BoxDecoration(
+                                color: Colors.white, // Fondo blanco para mejor contraste
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: Colors.white24,
+                                  width: 1.5,
+                                ),
                               ),
-                            ],
-                          ),
-                          child: const Icon(
-                            Icons.storefront_rounded,
-                            color: Colors.white,
-                            size: 24,
-                          ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(7),
+                                child: DynamicStoreLogo(
+                                  height: context.isTv ? 56.0 : 41.0,
+                                  borderRadius: 7.0,
+                                ),
+                              ),
+                            ),
+                            
+                            // Logo KLK
+                            Container(
+                              width: context.isTv ? 60.0 : 45.0,
+                              height: context.isTv ? 60.0 : 45.0,
+                              decoration: BoxDecoration(
+                                color: Colors.white, // Fondo blanco como en la imagen
+                                borderRadius: BorderRadius.circular(8),
+                                // Borde removido como solicitado
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(7),
+                                child: _buildLogoImage(
+                                  'assets/logos/logo_klk.png',
+                                  context.isTv ? 56.0 : 41.0, // Tamaño ligeramente menor para padding
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(width: 12),
                         Column(
@@ -346,19 +570,19 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
                               style: TextStyle(
                                 color: const Color(0xFFD32F2F),
                                 fontSize: context.isTv
-                                    ? context.sp(0.9)
-                                    : context.sp(1.1),
+                                    ? context.sp(1.8)  // Aumentado de 1.5 a 1.8
+                                    : context.sp(2.2), // Aumentado de 1.8 a 2.2
                                 fontWeight: FontWeight.bold,
                                 letterSpacing: 2.0,
                               ),
                             ),
                             Text(
-                              'Carnicería Premium',
+                              'Full Pollo',
                               style: TextStyle(
                                 color: Colors.white,
                                 fontSize: context.isTv
-                                    ? context.sp(1.3)
-                                    : context.sp(1.8),
+                                    ? context.sp(2.4)  // Aumentado de 2.0 a 2.4
+                                    : context.sp(3.0), // Aumentado de 2.5 a 3.0
                                 fontWeight: FontWeight.w900,
                               ),
                             ),
@@ -368,31 +592,101 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
                     ),
                   ),
 
-                  // Reloj
-                  Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                  // Reloj y Control de Audio
+                  Row(
                     children: [
-                      Text(
-                        _formatTime(),
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: context.isTv
-                              ? context.sp(1.8)
-                              : context.sp(2.5),
-                          fontWeight: FontWeight.w900,
-                          fontFamily: 'monospace',
+                      // Botón de control de audio
+                      PopupMenuButton<String>(
+                        icon: Icon(
+                          _audioEnabled ? Icons.volume_up : Icons.volume_off,
+                          color: _audioEnabled ? Colors.white : Colors.grey,
+                          size: context.isTv ? 32.0 : 28.0, // Aumentado
                         ),
+                        tooltip: 'Configuración de audio',
+                        onSelected: (value) {
+                          if (value == 'toggle_audio') {
+                            _toggleAudio();
+                          } else if (value == 'toggle_tts' && kIsWeb) {
+                            setState(() {
+                              _ttsEnabled = !_ttsEnabled;
+                            });
+                          } else if (value == 'test_tts') {
+                            _testTts();
+                          }
+                        },
+                        itemBuilder: (context) => [
+                          PopupMenuItem(
+                            value: 'toggle_audio',
+                            child: Row(
+                              children: [
+                                Icon(
+                                  _audioEnabled ? Icons.volume_off : Icons.volume_up,
+                                  color: _audioEnabled ? Colors.red : Colors.green,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(_audioEnabled ? 'Silenciar sonido' : 'Activar sonido'),
+                              ],
+                            ),
+                          ),
+                          if (kIsWeb) ...[
+                            PopupMenuItem(
+                              value: 'toggle_tts',
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    _ttsEnabled ? Icons.record_voice_over : Icons.voice_over_off,
+                                    color: _ttsEnabled ? Colors.green : Colors.grey,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(_ttsEnabled ? 'Desactivar voz' : 'Activar voz'),
+                                ],
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: 'test_tts',
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.volume_up,
+                                    color: Colors.blue,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  const Text('Probar voz (solo web)'),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                      Text(
-                        _formatDate(),
-                        style: TextStyle(
-                          color: const Color(0xFF555555),
-                          fontSize: context.isTv
-                              ? context.sp(0.9)
-                              : context.sp(1.2),
-                          fontWeight: FontWeight.bold,
-                        ),
+                      const SizedBox(width: 8),
+                      
+                      // Reloj
+                      Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            _formatTime(),
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: context.isTv
+                                  ? context.sp(2.5)  // Aumentado de 1.8 a 2.5
+                                  : context.sp(3.0), // Aumentado de 2.5 a 3.0
+                              fontWeight: FontWeight.w900,
+                              fontFamily: 'monospace',
+                            ),
+                          ),
+                          Text(
+                            _formatDate(),
+                            style: TextStyle(
+                              color: const Color(0xFF555555),
+                              fontSize: context.isTv
+                                  ? context.sp(1.3)  // Aumentado de 0.9 a 1.3
+                                  : context.sp(1.6), // Aumentado de 1.2 a 1.6
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -465,6 +759,8 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
     );
   }
 
+
+
   // Layout Horizontal (Televisores): 3 Columnas
   Widget _buildLandscapeLayout() {
     return ValueListenableBuilder<int>(
@@ -472,13 +768,21 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
       builder: (context, currentTicket, _) {
         return Row(
           children: [
-            // 1. Carrusel Izquierdo (30%)
+            // 1. Carrusel Izquierdo (30%) — Productos del carrusel A
             Expanded(
               flex: 3,
-              child: CarouselPanel(
-                offers: _offersA,
-                offsetSeconds: 0,
-                side: 'left',
+              child: ValueListenableBuilder<List<ProductoCarrusel>>(
+                valueListenable: VitrinaController.instance.productosNotifier,
+                builder: (context, productos, _) {
+                  final productosA = productos
+                      .where((p) => p.carrusel == 'A')
+                      .toList();
+                  return CarouselPanel(
+                    productos: productosA,
+                    offsetSeconds: 0,
+                    side: 'left',
+                  );
+                },
               ),
             ),
 
@@ -531,12 +835,12 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
                           style: TextStyle(
                             color: const Color(0xFFFFD600),
                             fontSize: context.isTv
-                                ? context.sp(3.0)
-                                : context.sp(3.6),
+                                ? context.sp(4.5)  // Aumentado de 3.0 a 4.5
+                                : context.sp(5.0), // Aumentado de 3.6 a 5.0
                             fontWeight: FontWeight.w900,
-                            letterSpacing: 6.0,
+                            letterSpacing: 8.0, // Aumentado
                             shadows: const [
-                              Shadow(color: Color(0xFFFFD600), blurRadius: 20),
+                              Shadow(color: Color(0xFFFFD600), blurRadius: 30), // Aumentado
                             ],
                           ),
                         ),
@@ -554,8 +858,8 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
                     ScaleTransition(
                       scale: _scaleAnimation,
                       child: Container(
-                        width: context.isTv ? context.wp(24) : context.wp(30),
-                        height: context.isTv ? context.hp(38) : context.hp(32),
+                        width: context.isTv ? context.wp(28) : context.wp(34), // Aumentado
+                        height: context.isTv ? context.hp(42) : context.hp(36), // Aumentado
                         decoration: BoxDecoration(
                           color: const Color(0xFF120000),
                           border: Border.all(
@@ -577,14 +881,14 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
                             style: TextStyle(
                               color: const Color(0xFFFF5252),
                               fontSize: context.isTv
-                                  ? context.sp(24.0)
-                                  : context.sp(28.0),
+                                  ? context.sp(32.0)  // Aumentado de 24.0 a 32.0
+                                  : context.sp(36.0), // Aumentado de 28.0 a 36.0
                               fontWeight: FontWeight.w900,
                               fontFamily: 'monospace',
                               shadows: const [
                                 Shadow(
                                   color: Color(0xFFFF5252),
-                                  blurRadius: 30,
+                                  blurRadius: 40, // Aumentado
                                 ),
                               ],
                             ),
@@ -596,15 +900,15 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
 
                     // Tarjeta de Cédula
                     Container(
-                      width: context.isTv ? context.wp(24) : context.wp(30),
+                      width: context.isTv ? context.wp(28) : context.wp(34), // Aumentado
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 28,
-                        vertical: 16,
+                        horizontal: 32, // Aumentado
+                        vertical: 20,  // Aumentado
                       ),
                       decoration: BoxDecoration(
                         color: Colors.white10,
-                        border: Border.all(color: Colors.white24, width: 1.5),
-                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: Colors.white24, width: 2.0), // Aumentado
+                        borderRadius: BorderRadius.circular(20), // Aumentado
                       ),
                       child: Column(
                         children: [
@@ -612,12 +916,12 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
                             'CÉDULA DEL CLIENTE',
                             style: TextStyle(
                               color: const Color(0xFF888888),
-                              fontSize: context.sp(1.8),
+                              fontSize: context.sp(2.2), // Aumentado de 1.8
                               fontWeight: FontWeight.bold,
-                              letterSpacing: 2.5,
+                              letterSpacing: 3.0, // Aumentado
                             ),
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 12), // Aumentado
                           Text(
                             _maskCedula(
                               widget.queueManager.getIdCardForTicket(
@@ -627,10 +931,10 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
                             style: TextStyle(
                               color: const Color(0xFFD8D8D8),
                               fontSize: context.isTv
-                                  ? context.sp(3.8)
-                                  : context.sp(4.4),
+                                  ? context.sp(4.8)  // Aumentado de 3.8
+                                  : context.sp(5.4), // Aumentado de 4.4
                               fontWeight: FontWeight.w900,
-                              letterSpacing: 1.5,
+                              letterSpacing: 2.0, // Aumentado
                             ),
                           ),
                         ],
@@ -657,13 +961,21 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
               ),
             ),
 
-            // 3. Carrusel Derecho (30%)
+            // 3. Carrusel Derecho (30%) — Productos del carrusel B
             Expanded(
               flex: 3,
-              child: CarouselPanel(
-                offers: _offersB,
-                offsetSeconds: 2.75,
-                side: 'right',
+              child: ValueListenableBuilder<List<ProductoCarrusel>>(
+                valueListenable: VitrinaController.instance.productosNotifier,
+                builder: (context, productos, _) {
+                  final productosB = productos
+                      .where((p) => p.carrusel == 'B')
+                      .toList();
+                  return CarouselPanel(
+                    productos: productosB,
+                    offsetSeconds: 2.75,
+                    side: 'right',
+                  );
+                },
               ),
             ),
           ],
@@ -762,13 +1074,21 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
               color: const Color(0xFFD32F2F).withValues(alpha: 0.35),
             ),
 
-            // Carrusel Inferior
+            // Carrusel Inferior — Productos del carrusel A
             Expanded(
               flex: 4,
-              child: CarouselPanel(
-                offers: _offersA,
-                offsetSeconds: 0,
-                side: 'left',
+              child: ValueListenableBuilder<List<ProductoCarrusel>>(
+                valueListenable: VitrinaController.instance.productosNotifier,
+                builder: (context, productos, _) {
+                  final productosA = productos
+                      .where((p) => p.carrusel == 'A')
+                      .toList();
+                  return CarouselPanel(
+                    productos: productosA,
+                    offsetSeconds: 0,
+                    side: 'left',
+                  );
+                },
               ),
             ),
           ],
@@ -779,14 +1099,15 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
 }
 
 // Widget de Carrusel de Promociones responsivo y estilizado
+// Ahora consume List<ProductoCarrusel> en lugar de List<Offer> hardcodeado.
 class CarouselPanel extends StatefulWidget {
-  final List<Offer> offers;
+  final List<ProductoCarrusel> productos;
   final double offsetSeconds;
   final String side;
 
   const CarouselPanel({
     super.key,
-    required this.offers,
+    required this.productos,
     required this.offsetSeconds,
     required this.side,
   });
@@ -824,6 +1145,17 @@ class _CarouselPanelState extends State<CarouselPanel>
   }
 
   @override
+  void didUpdateWidget(covariant CarouselPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Si cambian los productos, resetear índice para evitar out-of-bounds
+    if (widget.productos.length != oldWidget.productos.length) {
+      if (_currentIndex >= widget.productos.length) {
+        _currentIndex = 0;
+      }
+    }
+  }
+
+  @override
   void dispose() {
     _timer?.cancel();
     _progressController.dispose();
@@ -833,7 +1165,7 @@ class _CarouselPanelState extends State<CarouselPanel>
   void _startTimer() {
     _progressController.forward(from: 0.0);
     _timer = Timer.periodic(const Duration(milliseconds: 5500), (timer) {
-      if (mounted) {
+      if (mounted && widget.productos.isNotEmpty) {
         setState(() {
           _isFading = true;
         });
@@ -841,7 +1173,7 @@ class _CarouselPanelState extends State<CarouselPanel>
         Future.delayed(const Duration(milliseconds: 400), () {
           if (mounted) {
             setState(() {
-              _currentIndex = (_currentIndex + 1) % widget.offers.length;
+              _currentIndex = (_currentIndex + 1) % widget.productos.length;
               _isFading = false;
             });
             _progressController.forward(from: 0.0);
@@ -853,9 +1185,13 @@ class _CarouselPanelState extends State<CarouselPanel>
 
   @override
   Widget build(BuildContext context) {
-    if (widget.offers.isEmpty) return const SizedBox.shrink();
+    if (widget.productos.isEmpty) return const SizedBox.shrink();
 
-    final Offer offer = widget.offers[_currentIndex];
+    // Protección contra índice fuera de rango durante transiciones
+    final int safeIndex = _currentIndex < widget.productos.length
+        ? _currentIndex
+        : 0;
+    final ProductoCarrusel producto = widget.productos[safeIndex];
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -864,74 +1200,91 @@ class _CarouselPanelState extends State<CarouselPanel>
 
         return Stack(
           children: [
-            // 1. Imagen de fondo del producto con efecto Fade
+            // 1. Imagen de fondo del producto con CachedNetworkImage y efecto Fade
             AnimatedOpacity(
               opacity: _isFading ? 0.0 : 1.0,
               duration: const Duration(milliseconds: 400),
-              child: Image.network(
-                offer.img,
+              child: CachedNetworkImage(
+                imageUrl: producto.imagenUrl,
                 width: width,
                 height: height,
                 fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) {
-                  return Container(
-                    color: const Color(0xFF111111),
-                    child: const Center(
-                      child: Icon(
-                        Icons.image_not_supported_rounded,
+                // Mejor calidad de imagen
+                filterQuality: FilterQuality.high,  // Mejor calidad de filtrado
+                fadeInDuration: const Duration(milliseconds: 300),  // Suavizar transición
+                fadeInCurve: Curves.easeIn,
+                // Placeholder sutil mientras se carga del caché
+                placeholder: (context, url) => Container(
+                  color: const Color(0xFF111111),
+                  child: const Center(
+                    child: SizedBox(
+                      width: 30,
+                      height: 30,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
                         color: Color(0xFFD32F2F),
-                        size: 48,
                       ),
                     ),
-                  );
-                },
+                  ),
+                ),
+                errorWidget: (context, url, error) => Container(
+                  color: const Color(0xFF111111),
+                  child: const Center(
+                    child: Icon(
+                      Icons.image_not_supported_rounded,
+                      color: Color(0xFFD32F2F),
+                      size: 48,
+                    ),
+                  ),
+                ),
               ),
             ),
 
-            // 2. Degradado superpuesto para mejorar legibilidad
+            // 2. Degradado sutil para mejorar legibilidad del texto (reducido al mínimo)
             Container(
               width: width,
               height: height,
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
-                    Colors.black.withValues(alpha: 0.15),
-                    Colors.black.withValues(alpha: 0.85),
+                    Colors.transparent,
+                    Colors.black.withValues(alpha: 0.3),  // Reducido de 0.85 a 0.3
                   ],
-                  begin: Alignment.topCenter,
+                  begin: Alignment.center,
                   end: Alignment.bottomCenter,
+                  stops: [0.7, 1.0],  // Solo afecta el 30% inferior
                 ),
               ),
             ),
 
-            // 3. Badge en la esquina superior
+            // 3. Tag Pill en la esquina superior
             Positioned(
               top: 16,
               left: widget.side == 'left' ? 16 : null,
               right: widget.side == 'right' ? 16 : null,
               child: Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 6,
+                  horizontal: 18, // Aumentado de 14
+                  vertical: 8,    // Aumentado de 6
                 ),
                 decoration: BoxDecoration(
-                  color: offer.badgeColor,
+                  color: const Color(0xFFD32F2F),
                   borderRadius: BorderRadius.circular(6),
                   boxShadow: [
                     BoxShadow(
-                      color: offer.badgeColor.withValues(alpha: 0.4),
+                      color: const Color(0xFFD32F2F).withValues(alpha: 0.4),
                       blurRadius: 10,
                       offset: const Offset(0, 4),
                     ),
                   ],
                 ),
                 child: Text(
-                  offer.badge,
+                  producto.tag.toUpperCase(),
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: context.isTv ? context.sp(0.9) : context.sp(1.2),
+                    fontSize: context.isTv ? context.sp(2.4) : context.sp(2.8), // Aumentado MÁS significativamente
                     fontWeight: FontWeight.bold,
-                    letterSpacing: 1.0,
+                    letterSpacing: 2.5, // Aumentado más
                   ),
                 ),
               ),
@@ -949,8 +1302,8 @@ class _CarouselPanelState extends State<CarouselPanel>
                   // Tag Pill con icono
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
+                      horizontal: 14, // Aumentado de 10
+                      vertical: 6,    // Aumentado de 4
                     ),
                     decoration: BoxDecoration(
                       color: Colors.white10,
@@ -960,19 +1313,19 @@ class _CarouselPanelState extends State<CarouselPanel>
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          offer.icon,
-                          size: 12,
-                          color: const Color(0xFFFFD600),
+                        const Icon(
+                          Icons.star_rounded,
+                          size: 16, // Aumentado de 12
+                          color: Color(0xFFFFD600),
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          offer.tag,
+                          producto.tag,
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: context.isTv
-                                ? context.sp(0.8)
-                                : context.sp(1.0),
+                                ? context.sp(1.8)  // Aumentado de 1.2
+                                : context.sp(2.2), // Aumentado de 1.5
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -981,32 +1334,32 @@ class _CarouselPanelState extends State<CarouselPanel>
                   ),
                   const SizedBox(height: 8),
 
-                  // Título de la oferta
+                  // Título del producto
                   Text(
-                    offer.title,
+                    producto.nombre,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: context.isTv
-                          ? context.sp(1.6)
-                          : context.sp(2.2),
+                          ? context.sp(3.6)  // Aumentado de 2.8
+                          : context.sp(4.2), // Aumentado de 3.4
                       fontWeight: FontWeight.w900,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 6), // Aumentado
 
                   // Descripción corta
                   Text(
-                    offer.desc,
+                    producto.descripcion,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: Colors.white70,
                       fontSize: context.isTv
-                          ? context.sp(0.9)
-                          : context.sp(1.2),
-                      height: 1.3,
+                          ? context.sp(2.4)  // Aumentado de 1.8
+                          : context.sp(2.8), // Aumentado de 2.2
+                      height: 1.6, // Aumentado
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -1014,48 +1367,31 @@ class _CarouselPanelState extends State<CarouselPanel>
                   // Caja de precio dorada
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 6,
+                      horizontal: 18, // Aumentado de 14
+                      vertical: 8,    // Aumentado de 6
                     ),
                     decoration: BoxDecoration(
                       color: Colors.black54,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: Colors.white12, width: 1.0),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        Text(
-                          offer.price,
-                          style: TextStyle(
-                            color: const Color(0xFFFFD600),
-                            fontSize: context.isTv
-                                ? context.sp(1.8)
-                                : context.sp(2.4),
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          offer.unit,
-                          style: TextStyle(
-                            color: Colors.white30,
-                            fontSize: context.isTv
-                                ? context.sp(0.9)
-                                : context.sp(1.1),
-                          ),
-                        ),
-                      ],
+                    child: Text(
+                      producto.precio,
+                      style: TextStyle(
+                        color: const Color(0xFFFFD600),
+                        fontSize: context.isTv
+                            ? context.sp(3.2)  // Aumentado de 2.4
+                            : context.sp(3.8), // Aumentado de 3.0
+                        fontWeight: FontWeight.w900,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 12),
 
                   // Dots indicadores
                   Row(
-                    children: List.generate(widget.offers.length, (idx) {
-                      final bool isSelected = idx == _currentIndex;
+                    children: List.generate(widget.productos.length, (idx) {
+                      final bool isSelected = idx == safeIndex;
                       return Container(
                         width: isSelected ? 18 : 6,
                         height: 6,

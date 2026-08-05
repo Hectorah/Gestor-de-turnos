@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'queue_manager.dart';
+import 'vitrina_controller.dart';
 import 'dart:developer' as developer;
 
 /// Servicio singleton para manejar la conexión WebSocket con el servidor Node.js
@@ -67,16 +69,55 @@ class WebSocketService {
     _prefs = prefs;
     _isInitialized = true;
 
-    // Cargar configuración guardada
-    final savedIp = _prefs?.getString(_serverIpKey);
-    final savedPort = _prefs?.getString(_serverPortKey) ?? '3005';
-
-    if (savedIp != null && savedIp.isNotEmpty) {
-      serverIpNotifier.value = '$savedIp:$savedPort';
-      // Conectar automáticamente si hay IP guardada
+    if (kIsWeb) {
+      // En la web: conectar automáticamente usando la URL actual
+      developer.log('WebSocketService: Modo web detectado');
+      // En la web: usar el host y puerto actual
+      final currentUrl = Uri.base;
+      final host = currentUrl.host.isEmpty ? 'localhost' : currentUrl.host;
+      final port = currentUrl.hasPort && currentUrl.port != 0 && currentUrl.port != 80 && currentUrl.port != 443 
+          ? currentUrl.port.toString() 
+          : '';
+      
+      serverIpNotifier.value = port.isEmpty ? host : '$host:$port';
+      
+      // Conectar automáticamente en la web
       Future.delayed(const Duration(seconds: 1), () {
-        connect(savedIp, savedPort);
+        connect(host, port);
       });
+    } else {
+      // En móvil: cargar configuración guardada
+      final savedIp = _prefs?.getString(_serverIpKey);
+      final savedPort = _prefs?.getString(_serverPortKey) ?? '3005';
+
+      if (savedIp != null && savedIp.isNotEmpty) {
+        serverIpNotifier.value = '$savedIp:$savedPort';
+        // Conectar automáticamente si hay IP guardada
+        Future.delayed(const Duration(seconds: 1), () {
+          connect(savedIp, savedPort);
+        });
+      }
+    }
+  }
+
+  /// Obtiene la URL del servidor automáticamente basado en la plataforma
+  /// En la web: usa la URL actual del navegador
+  /// En móvil: usa la IP y puerto proporcionados
+  String _getServerUrl(String ip, String port) {
+    if (kIsWeb) {
+      // En la web, usar la URL actual del navegador
+      final currentUrl = Uri.base;
+      final scheme = currentUrl.scheme == 'https' ? 'wss' : 'ws';
+      final host = currentUrl.host.isEmpty ? 'localhost' : currentUrl.host;
+      final portStr = port.isEmpty ? '' : ':$port';
+      final url = '$scheme://$host$portStr';
+      developer.log('WebSocket URL (web): $url');
+      return url;
+    } else {
+      // En móvil, usar la IP y puerto proporcionados
+      final url = 'ws://$ip:$port';
+      developer.log('WebSocket URL (móvil): $url');
+      return url;
     }
   }
 
@@ -91,8 +132,8 @@ class WebSocketService {
       // Detener conexión anterior si existe
       disconnect();
 
-      // Construir URL del WebSocket
-      final url = 'ws://$ip:$port';
+      // Construir URL del WebSocket (automática para web)
+      final url = _getServerUrl(ip, port);
       developer.log('Conectando a WebSocket: $url');
 
       // Crear canal WebSocket
@@ -120,6 +161,12 @@ class WebSocketService {
       _isConnected = true;
       _isConnecting = false;
       connectionStatusNotifier.value = true;
+
+      // Configurar la URL base del servidor para el VitrinaController
+      VitrinaController.instance.setServerBaseUrl('$ip:$port');
+      // Cargar datos iniciales de la vitrina
+      VitrinaController.instance.fetchProductos();
+      VitrinaController.instance.fetchLogo();
 
       developer.log('Conexión WebSocket establecida con éxito');
       return true;
@@ -213,6 +260,12 @@ class WebSocketService {
           );
           break;
 
+        case 'PUBLICIDAD_SECCIONES_UPDATED':
+          _queueManager?.publicidadSeccionesNotifier.value = List<dynamic>.from(
+            messageData['publicidadSecciones'],
+          );
+          break;
+
         case 'QUEUE_RESET':
           _queueManager?.currentTicketNotifier.value =
               messageData['currentTicket'];
@@ -222,6 +275,22 @@ class WebSocketService {
         case 'COLORS_UPDATED':
           // Los colores se manejan a través del QueueManager
           // AppColors se actualizará desde el QueueManager
+          break;
+
+        case 'PRODUCTOS_UPDATED':
+          if (messageData['productos'] != null) {
+            VitrinaController.instance.updateProductosFromWebSocket(
+              List<dynamic>.from(messageData['productos']),
+            );
+          }
+          break;
+
+        case 'LOGO_UPDATED':
+          if (messageData['logoUrl'] != null) {
+            VitrinaController.instance.updateLogoFromWebSocket(
+              messageData['logoUrl'] as String,
+            );
+          }
           break;
 
         case 'TICKET_ID_CARD_SET':
@@ -258,9 +327,29 @@ class WebSocketService {
       );
     }
 
+    if (data['publicidadSecciones'] != null) {
+      _queueManager?.publicidadSeccionesNotifier.value = List<dynamic>.from(
+        data['publicidadSecciones'],
+      );
+    }
+
     if (data['colorsMap'] != null) {
       // Los colores se manejan a través del QueueManager
       // AppColors se actualizará desde el QueueManager
+    }
+
+    // Sincronizar productos de la vitrina digital
+    if (data['productos'] != null) {
+      VitrinaController.instance.updateProductosFromWebSocket(
+        List<dynamic>.from(data['productos']),
+      );
+    }
+
+    // Sincronizar logo de la tienda
+    if (data['storeLogo'] != null) {
+      VitrinaController.instance.updateLogoFromWebSocket(
+        data['storeLogo'] as String,
+      );
     }
 
     if (data['ticketIdCards'] != null) {
@@ -300,7 +389,7 @@ class WebSocketService {
       final parts = serverIpNotifier.value.split(':');
       // ✅ CORRECCIÓN: usar first/last de la lista, no extensión de String
       final currentIp = parts.isNotEmpty ? parts.first : null;
-      final currentPort = parts.length > 1 ? parts.last : '3005';
+      final currentPort = parts.length > 1 ? parts.last : (kIsWeb ? '' : '3005');
 
       if (currentIp != null && currentIp.isNotEmpty) {
         developer.log('Intentando reconexión a $currentIp:$currentPort...');
@@ -363,6 +452,13 @@ class WebSocketService {
     });
   }
 
+  void updatePublicidadSecciones(List<dynamic> secciones) {
+    sendMessage({
+      'type': 'UPDATE_PUBLICIDAD_SECCIONES',
+      'data': {'publicidadSecciones': secciones},
+    });
+  }
+
   void resetQueue() {
     sendMessage({'type': 'RESET_QUEUE'});
   }
@@ -403,7 +499,7 @@ class WebSocketService {
   Future<bool> tryReconnect() async {
     final parts = serverIpNotifier.value.split(':');
     final currentIp = parts.isNotEmpty ? parts.first : null;
-    final currentPort = parts.length > 1 ? parts.last : '3005';
+    final currentPort = parts.length > 1 ? parts.last : (kIsWeb ? '' : '3005');
 
     if (currentIp != null &&
         currentIp.isNotEmpty &&

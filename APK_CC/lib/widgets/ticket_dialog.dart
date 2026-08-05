@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../core/utils/responsive_utils.dart';
+import 'dynamic_store_logo.dart';
 
 /// Alerta de pantalla completa (Fullscreen Dialog) e imponente que muestra el número de turno asignado.
 /// Se cierra automáticamente tras 3 segundos mediante un temporizador interno.
@@ -75,14 +76,13 @@ class _TicketDialogState extends State<TicketDialog> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    _buildAssetLogo(
-                      path: 'assets/logos/carni.jpg',
+                    DynamicStoreLogo(
                       height: logoHeight,
                       borderRadius: context.sp(1.0),
                     ),
                     SizedBox(width: context.wp(4.0)),
                     _buildAssetLogo(
-                      path: 'assets/logos/logo-klk.png',
+                      path: 'assets/logos/logo_klk.png',
                       height: logoHeight,
                       borderRadius: context.sp(1.0),
                     ),

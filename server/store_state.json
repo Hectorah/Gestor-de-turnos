@@ -1,0 +1,88 @@
+{
+  "productos": [
+    {
+      "id": 1,
+      "tag": "hola dai",
+      "nombre": "Carne de primera",
+      "descripcion": "Corte especial seleccionado\npor nuestros maestros carniceros",
+      "precio": "$8.50",
+      "imagenUrl": "/uploads/1781554436515-562631305.jpg",
+      "carrusel": "A"
+    },
+    {
+      "id": 2,
+      "tag": "PREMIUM",
+      "nombre": "Pollo relleno",
+      "descripcion": "El mejor corte de la casa\nSuave y jugoso",
+      "precio": "$8.20",
+      "imagenUrl": "/uploads/1779994655930-481187305.jpg",
+      "carrusel": "A"
+    },
+    {
+      "id": 3,
+      "tag": "NUEVO",
+      "nombre": "Solomo Premium ",
+      "descripcion": "Ahumada artesanalmente\nSabor inigualable",
+      "precio": "$3.80",
+      "imagenUrl": "/uploads/1779995197155-353524629.jpg",
+      "carrusel": "A"
+    },
+    {
+      "id": 4,
+      "tag": "ESPECIAL",
+      "nombre": "Pollo Picado",
+      "descripcion": "Pollo Picado de la mejor calidad",
+      "precio": "$5.50",
+      "imagenUrl": "/uploads/1780063836970-266533652.jpg",
+      "carrusel": "B"
+    },
+    {
+      "id": 5,
+      "tag": "Muslo (cuadril)",
+      "nombre": "Pollo Cuadril",
+      "descripcion": "Pollo Cuadril fresco",
+      "precio": "$7.90",
+      "imagenUrl": "/uploads/1779994849537-691282676.jpg",
+      "carrusel": "B"
+    },
+    {
+      "id": 6,
+      "tag": "PROMO",
+      "nombre": "Filete de Cerdo",
+      "descripcion": "Corte fino premium\nsin grasa, listo para cocinar",
+      "precio": "$9.10",
+      "imagenUrl": "https://images.unsplash.com/photo-1551028150-64b9f398f678?w=900&h=1200&fit=crop&auto=format",
+      "carrusel": "B"
+    }
+  ],
+  "storeLogo": "/uploads/1781554191383-283784429.jpg",
+  "colorsMap": {
+    "primaryColor": "24306E",
+    "secondaryColor": "001756",
+    "backgroundColor": "EFF0F4",
+    "surfaceColor": "FFFFFF",
+    "accentColor": "4880FF",
+    "darkBackgroundColor": "010A23"
+  },
+  "promoImages": [
+    "https://images.unsplash.com/photo-1544025162-d76694265947?w=800&auto=format&fit=crop&q=60",
+    "https://images.unsplash.com/photo-1607623814075-e51df1bdc82f?w=800&auto=format&fit=crop&q=60",
+    "https://images.unsplash.com/photo-1551028150-64b9f398f678?w=800&auto=format&fit=crop&q=60"
+  ],
+  "publicidadSecciones": [
+    {
+      "id": "1785894584644",
+      "nombre": "Carnes",
+      "imagenes": [
+        "/uploads/1785894588729-397712909.jpg"
+      ]
+    },
+    {
+      "id": "1785935325639",
+      "nombre": "Pescaderia",
+      "imagenes": [
+        "/uploads/1785935332214-347025898.png"
+      ]
+    }
+  ]
+}

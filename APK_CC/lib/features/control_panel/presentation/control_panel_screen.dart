@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import '../../../core/services/role_service.dart';
 import '../../../core/services/queue_manager.dart';
 import '../../../core/utils/responsive_utils.dart';
 import '../../../theme/app_colors.dart';
 import '../../role_selection/presentation/role_selection_screen.dart';
+import 'vitrina_form_widget.dart';
+import 'publicidad_form_widget.dart';
 
 /// Pantalla 3: Panel de Control (Personal del Mostrador).
 /// Rediseñado de acuerdo al diseño premium de la plantilla React con ajustes de UI para mostrador.
@@ -26,16 +27,12 @@ class ControlPanelScreen extends StatefulWidget {
 class _ControlPanelScreenState extends State<ControlPanelScreen>
     with SingleTickerProviderStateMixin {
   final TextEditingController _manualTicketController = TextEditingController();
-  final TextEditingController _carouselUrlsController = TextEditingController();
   late final AnimationController _btnAnimController;
   bool _isCalling = false;
 
   @override
   void initState() {
     super.initState();
-    // Pre-carga las URLs del carrusel actuales separadas por comas
-    _carouselUrlsController.text = widget.queueManager.promoImagesNotifier.value
-        .join(', ');
 
     _btnAnimController = AnimationController(
       vsync: this,
@@ -49,7 +46,6 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
   @override
   void dispose() {
     _manualTicketController.dispose();
-    _carouselUrlsController.dispose();
     _btnAnimController.dispose();
     super.dispose();
   }
@@ -128,114 +124,6 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
     );
   }
 
-  /// Actualiza las imágenes del carrusel de la TV.
-  void _handleUpdateCarousel(BuildContext context) {
-    final String text = _carouselUrlsController.text.trim();
-    final List<String> urls = text
-        .split(',')
-        .map((url) => url.trim())
-        .where((url) => url.isNotEmpty)
-        .toList();
-
-    widget.queueManager.updatePromoImages(urls);
-    FocusScope.of(context).unfocus();
-    HapticFeedback.mediumImpact();
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('Carrusel de TV actualizado en tiempo real'),
-        backgroundColor: AppColors.success,
-      ),
-    );
-  }
-
-  /// Abre un diálogo con el selector de color
-  void _openColorPicker(BuildContext context, bool isPrimary) {
-    Color currentColor = isPrimary ? AppColors.primary : AppColors.accent;
-    Color selectedColor = currentColor;
-
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: Text(
-            isPrimary
-                ? 'Seleccionar Color Primario'
-                : 'Seleccionar Color de Acento',
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              color: AppColors.controlTextPrimary,
-            ),
-          ),
-          content: SingleChildScrollView(
-            child: ColorPicker(
-              pickerColor: currentColor,
-              onColorChanged: (color) {
-                selectedColor = color;
-              },
-              pickerAreaHeightPercent: 0.8,
-              enableAlpha: false,
-              displayThumbColor: true,
-              paletteType: PaletteType.hsv,
-            ),
-          ),
-          actions: <Widget>[
-            TextButton(
-              child: Text(
-                'CANCELAR',
-                style: TextStyle(color: AppColors.kioskTextSecondary),
-              ),
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: AppColors.white,
-              ),
-              child: const Text('GUARDAR Y APLICAR'),
-              onPressed: () {
-                final String hexStr =
-                    '#${selectedColor.toARGB32().toRadixString(16).substring(2)}';
-                final Map<String, String> hexMap = isPrimary
-                    ? {'primaryColor': hexStr}
-                    : {'accentColor': hexStr};
-
-                AppColors.instance.updateFromMap(hexMap);
-                Navigator.of(context).pop();
-                HapticFeedback.mediumImpact();
-
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: const Text(
-                      'Diseño actualizado en vivo vía WebSockets',
-                    ),
-                    backgroundColor: AppColors.success,
-                  ),
-                );
-              },
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  void _handleApplyPresetPalette(
-    BuildContext context,
-    Map<String, String> palette,
-  ) {
-    AppColors.instance.updateFromMap(palette);
-    HapticFeedback.mediumImpact();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('Paleta preestablecida aplicada en vivo'),
-        backgroundColor: AppColors.success,
-      ),
-    );
-  }
-
   void _handleResetQueue(BuildContext context) {
     showDialog(
       context: context,
@@ -284,7 +172,7 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 2,
+      length: 4,
       child: Scaffold(
         backgroundColor: const Color(
           0xFFF2F2F2,
@@ -329,7 +217,7 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
                       ),
                     ),
                     const Text(
-                      'Carnicería — Mostrador 1',
+                      'KLK SISTEMAS',
                       style: TextStyle(
                         fontSize: 11,
                         color: Colors.white70,
@@ -349,10 +237,9 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
             indicatorWeight: 3.0,
             tabs: [
               Tab(icon: Icon(Icons.campaign_rounded), text: 'OPERACIÓN'),
-              Tab(
-                icon: Icon(Icons.settings_rounded),
-                text: 'GESTIÓN COMERCIAL',
-              ),
+              Tab(icon: Icon(Icons.settings_rounded), text: 'GESTIÓN'),
+              Tab(icon: Icon(Icons.storefront_rounded), text: 'VITRINA'),
+              Tab(icon: Icon(Icons.image_rounded), text: 'PUBLICIDAD'),
             ],
           ),
         ),
@@ -368,6 +255,16 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
               // PESTAÑA 2: GESTIÓN COMERCIAL Y CONFIGURACIÓN
               // ----------------------------------------------------
               _buildCommercialTab(context),
+
+              // ----------------------------------------------------
+              // PESTAÑA 3: VITRINA DIGITAL (Carrusel + Logo)
+              // ----------------------------------------------------
+              const VitrinaFormWidget(),
+
+              // ----------------------------------------------------
+              // PESTAÑA 4: PUBLICIDAD (Secciones y carruseles)
+              // ----------------------------------------------------
+              PublicidadFormWidget(queueManager: widget.queueManager),
             ],
           ),
         ),
@@ -789,245 +686,80 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
               },
             ),
           ),
-          const SizedBox(height: 12),
-
-          // Colores en vivo
-          Card(
-            elevation: 2,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: const [
-                      Icon(
-                        Icons.palette_rounded,
-                        color: Color(0xFFD32F2F),
-                        size: 20,
-                      ),
-                      SizedBox(width: 8),
-                      Text(
-                        'DISEÑO Y COLORES EN VIVO',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                        onPressed: () => _openColorPicker(context, true),
-                        icon: const Icon(Icons.colorize_rounded, size: 16),
-                        label: const Text(
-                          'COLOR PRIMARIO',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ),
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.accent,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                        onPressed: () => _openColorPicker(context, false),
-                        icon: const Icon(Icons.colorize_rounded, size: 16),
-                        label: const Text(
-                          'COLOR ACENTO',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Divider(height: 24),
-                  const Text(
-                    'Presets Rápidos:',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                      color: Colors.grey,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      _buildPresetCircle(
-                        context,
-                        'Azul KLK',
-                        const Color(0xFF24306E),
-                        const Color(0xFF4880FF),
-                        const Color(0xFF001756),
-                        const Color(0xFF010A23),
-                      ),
-                      _buildPresetCircle(
-                        context,
-                        'Rojo Carni',
-                        const Color(0xFFC62828),
-                        const Color(0xFFFFB300),
-                        const Color(0xFF8E0000),
-                        const Color(0xFF0A0A0A),
-                      ),
-                      _buildPresetCircle(
-                        context,
-                        'Gourmet',
-                        const Color(0xFF212121),
-                        const Color(0xFFFF8F00),
-                        const Color(0xFF000000),
-                        const Color(0xFF121212),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // Carrusel de la TV
-          Card(
-            elevation: 2,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: const [
-                      Icon(
-                        Icons.collections_rounded,
-                        color: Color(0xFFD32F2F),
-                        size: 20,
-                      ),
-                      SizedBox(width: 8),
-                      Text(
-                        'CARRUSEL DE LA TV',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Pega enlaces de imágenes separados por comas para rotarlos en la TV Box.',
-                    style: TextStyle(color: Colors.grey, fontSize: 12),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _carouselUrlsController,
-                    maxLines: 2,
-                    decoration: InputDecoration(
-                      hintText: 'URL1, URL2',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFD32F2F),
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      onPressed: () => _handleUpdateCarousel(context),
-                      icon: const Icon(Icons.sync_rounded, size: 16),
-                      label: const Text(
-                        'GUARDAR Y SINCRONIZAR',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
           const SizedBox(height: 24),
 
-          // Botón de reinicio completo
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.error,
-              side: BorderSide(color: AppColors.error, width: 2),
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+          // Botón de reinicio completo (Cierre Diario) — Diseño premium con card
+          Card(
+            elevation: 3,
+            shadowColor: AppColors.error.withValues(alpha: 0.3),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(
+                color: AppColors.error.withValues(alpha: 0.3),
+                width: 1.5,
               ),
             ),
-            onPressed: () => _handleResetQueue(context),
-            icon: const Icon(Icons.rotate_left_rounded, size: 22),
-            label: const Text(
-              'REINICIAR COLAS A CERO (Cierre Diario)',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => _handleResetQueue(context),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 20,
+                  horizontal: 20,
+                ),
+                child: Row(
+                  children: [
+                    // Ícono grande con fondo circular rojo
+                    Container(
+                      width: 56,
+                      height: 56,
+                      decoration: BoxDecoration(
+                        color: AppColors.error.withValues(alpha: 0.12),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.restart_alt_rounded,
+                        color: AppColors.error,
+                        size: 30,
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    // Textos descriptivos
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'REINICIAR COLAS A CERO',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 14,
+                              color: AppColors.error,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'Cierre diario — Reinicia todos los turnos y la numeración a cero.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey,
+                              height: 1.3,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    // Flecha
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      color: AppColors.error.withValues(alpha: 0.5),
+                      size: 28,
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPresetCircle(
-    BuildContext context,
-    String name,
-    Color primary,
-    Color accent,
-    Color secondary,
-    Color darkBg,
-  ) {
-    return GestureDetector(
-      onTap: () => _handleApplyPresetPalette(context, {
-        'primaryColor': '#${primary.toARGB32().toRadixString(16).substring(2)}',
-        'secondaryColor':
-            '#${secondary.toARGB32().toRadixString(16).substring(2)}',
-        'backgroundColor': '#eff0f4',
-        'surfaceColor': '#ffffff',
-        'accentColor': '#${accent.toARGB32().toRadixString(16).substring(2)}',
-        'darkBackgroundColor':
-            '#${darkBg.toARGB32().toRadixString(16).substring(2)}',
-      }),
-      child: Column(
-        children: [
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(colors: [primary, accent]),
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.black12, width: 1.5),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            name,
-            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
           ),
         ],
       ),

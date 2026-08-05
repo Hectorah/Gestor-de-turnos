@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'dart:async';
 import '../../../core/services/role_service.dart';
 import '../../../core/services/queue_manager.dart';
 import '../../../core/utils/responsive_utils.dart';
 import '../../../theme/app_colors.dart';
 import '../../../widgets/custom_numeric_keyboard.dart';
+import '../../../widgets/dynamic_store_logo.dart';
 import '../../../widgets/ticket_dialog.dart';
 import '../../role_selection/presentation/role_selection_screen.dart';
 
@@ -27,6 +29,10 @@ class KioskScreen extends StatefulWidget {
 
 class _KioskScreenState extends State<KioskScreen> {
   String _idNumber = '';
+  
+  // Para detección de triple tap en el logo
+  int _logoTapCount = 0;
+  Timer? _logoTapTimer;
 
   /// Maneja las pulsaciones del teclado (Límite físico estricto de 8 dígitos).
   void _onKeyPress(String digit) {
@@ -115,6 +121,60 @@ class _KioskScreenState extends State<KioskScreen> {
     );
   }
 
+  /// Maneja el triple tap en el logo para salir del modo kiosco
+  void _handleLogoTap() {
+    // Cancelar timer anterior si existe
+    _logoTapTimer?.cancel();
+    
+    // Incrementar contador
+    _logoTapCount++;
+    
+    // Mostrar feedback visual
+    if (_logoTapCount == 1) {
+      // Primer tap - mostrar mensaje
+      _showTapFeedback('Toca 2 veces más para salir');
+    } else if (_logoTapCount == 2) {
+      // Segundo tap
+      _showTapFeedback('Una vez más para salir');
+    } else if (_logoTapCount >= 3) {
+      // Triple tap completado - salir del modo kiosco
+      _logoTapCount = 0;
+      _resetDeviceRole();
+      return;
+    }
+    
+    // Configurar timer para resetear contador después de 1.5 segundos
+    _logoTapTimer = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted) {
+        setState(() {
+          _logoTapCount = 0;
+        });
+      }
+    });
+  }
+
+  /// Muestra feedback visual para los taps
+  void _showTapFeedback(String message) {
+    // Mostrar snackbar
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          message,
+          style: TextStyle(
+            fontSize: context.isTabletOrTv
+                ? context.sp(1.6)
+                : context.sp(2.4),
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        duration: const Duration(milliseconds: 800),
+        backgroundColor: const Color(0xFFD32F2F),
+        behavior: SnackBarBehavior.floating,
+        margin: EdgeInsets.all(context.sp(2.0)),
+      ),
+    );
+  }
+
   /// Formatea la cédula mostrada agregando separadores de puntos (.) automáticamente.
   String _formatIdNumber(String raw) {
     if (raw.isEmpty) return '';
@@ -126,6 +186,12 @@ class _KioskScreenState extends State<KioskScreen> {
       buffer.write(raw[i]);
     }
     return buffer.toString();
+  }
+
+  @override
+  void dispose() {
+    _logoTapTimer?.cancel(); // Limpiar timer de triple tap
+    super.dispose();
   }
 
   @override
@@ -166,28 +232,31 @@ class _KioskScreenState extends State<KioskScreen> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       SizedBox(height: context.hp(10)),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          _buildAssetLogo(
-                            path: 'assets/logos/carni.jpg',
-                            height: logoHeight,
-                          ),
-                          Container(
-                            width: 1.5,
-                            height: 48,
-                            color: const Color(
-                              0xFFD32F2F,
-                            ).withValues(alpha: 0.3),
-                            margin: EdgeInsets.symmetric(
-                              horizontal: context.wp(3),
+                      GestureDetector(
+                        onTap: _handleLogoTap, // Triple tap para salir
+                        onLongPress: _resetDeviceRole, // Long press existente
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            DynamicStoreLogo(
+                              height: logoHeight,
                             ),
-                          ),
-                          _buildAssetLogo(
-                            path: 'assets/logos/logo-klk.png',
-                            height: logoHeight,
-                          ),
-                        ],
+                            Container(
+                              width: 1.5,
+                              height: 48,
+                              color: const Color(
+                                0xFFD32F2F,
+                              ).withValues(alpha: 0.3),
+                              margin: EdgeInsets.symmetric(
+                                horizontal: context.wp(3),
+                              ),
+                            ),
+                            _buildAssetLogo(
+                              path: 'assets/logos/logo_klk.png',
+                              height: logoHeight,
+                            ),
+                          ],
+                        ),
                       ),
                       SizedBox(height: context.hp(5.0)),
                       Card(
@@ -263,13 +332,13 @@ class _KioskScreenState extends State<KioskScreen> {
                   children: [
                     // 1. CABECERA: Logos reales y barra integrada en medio
                     GestureDetector(
-                      onLongPress: _resetDeviceRole,
+                      onTap: _handleLogoTap, // Triple tap para salir
+                      onLongPress: _resetDeviceRole, // Long press existente
                       behavior: HitTestBehavior.opaque,
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          _buildAssetLogo(
-                            path: 'assets/logos/carni.jpg',
+                          DynamicStoreLogo(
                             height: logoHeight,
                           ),
                           const SizedBox(width: 12),
@@ -297,7 +366,7 @@ class _KioskScreenState extends State<KioskScreen> {
                           ),
                           const SizedBox(width: 12),
                           _buildAssetLogo(
-                            path: 'assets/logos/logo-klk.png',
+                            path: 'assets/logos/logo_klk.png',
                             height: logoHeight,
                           ),
                         ],

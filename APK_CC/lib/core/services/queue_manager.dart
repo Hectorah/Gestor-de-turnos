@@ -25,6 +25,9 @@ class QueueManager {
   /// Notificador para la lista de URLs de imágenes a rotar en la pantalla de TV.
   late final ValueNotifier<List<String>> promoImagesNotifier;
 
+  /// Notificador para las secciones de publicidad
+  late final ValueNotifier<List<dynamic>> publicidadSeccionesNotifier;
+
   /// Notificador para el mapa de cédulas por número de turno.
   late final ValueNotifier<Map<int, String>> ticketIdCardsNotifier;
 
@@ -46,6 +49,7 @@ class QueueManager {
     lastTicketNotifier = ValueNotifier<int>(lastSaved);
     isKioskEnabledNotifier = ValueNotifier<bool>(kioskEnabledSaved);
     promoImagesNotifier = ValueNotifier<List<String>>(promoImagesSaved);
+    publicidadSeccionesNotifier = ValueNotifier<List<dynamic>>([]);
     ticketIdCardsNotifier = ValueNotifier<Map<int, String>>({});
 
     // Inicializar WebSocket service
@@ -122,6 +126,13 @@ class QueueManager {
     
     // Enviar al servidor WebSocket
     _webSocketService.updatePromoImages(newUrls);
+  }
+
+  /// Actualiza las secciones de publicidad
+  void updatePublicidadSecciones(List<dynamic> secciones) {
+    publicidadSeccionesNotifier.value = secciones;
+    // Enviar al servidor WebSocket
+    _webSocketService.updatePublicidadSecciones(secciones);
   }
 
   /// Reinicia los contadores de turnos a cero (limpieza diaria).

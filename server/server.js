@@ -2,6 +2,9 @@ const express = require('express');
 const WebSocket = require('ws');
 const http = require('http');
 const os = require('os');
+const path = require('path');
+const fs = require('fs');
+const multer = require('multer');
 
 // Configuración del servidor
 const PORT = 3005;
@@ -9,8 +12,131 @@ const app = express();
 const server = http.createServer(app);
 const wss = new WebSocket.Server({ server });
 
-// Estado global de la tienda (en memoria)
-const storeState = {
+// Crear carpeta de uploads si no existe
+const UPLOADS_DIR = path.join(__dirname, 'uploads');
+if (!fs.existsSync(UPLOADS_DIR)) {
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+}
+
+// Configuración de Multer para subida de archivos
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, UPLOADS_DIR);
+  },
+  filename: (req, file, cb) => {
+    // Genera un nombre único: timestamp-originalname
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    const ext = path.extname(file.originalname);
+    cb(null, uniqueSuffix + ext);
+  }
+});
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB máximo
+  fileFilter: (req, file, cb) => {
+    // Aceptar si el mimetype es de imagen (image/jpeg, image/png, etc.)
+    // O si la extensión del archivo original es de imagen conocida
+    const allowedExtensions = /\.(jpeg|jpg|png|gif|webp)$/i;
+    const isImageMime = file.mimetype && file.mimetype.startsWith('image/');
+    const isImageExt = allowedExtensions.test(file.originalname);
+    
+    if (isImageMime || isImageExt) {
+      cb(null, true);
+    } else {
+      cb(new Error(`Tipo de archivo no soportado: ${file.mimetype} (${file.originalname})`));
+    }
+  }
+});
+
+// Middleware CORS — Permite que cualquier origen acceda a la API y archivos
+// Necesario para que imágenes y API funcionen correctamente en red local
+app.use((req, res, next) => {
+  res.header('Access-Control-Allow-Origin', '*');
+  res.header('Access-Control-Allow-Methods', 'GET, PUT, POST, DELETE, OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(200);
+  }
+  next();
+});
+
+// Middleware para parsear JSON
+app.use(express.json());
+
+// Servir archivos estáticos (uploads e imágenes)
+// Se configuran headers explícitos para evitar problemas de cache/MIME type
+app.use('/uploads', express.static(UPLOADS_DIR, {
+  setHeaders: (res, filePath) => {
+    // Asegurar MIME types correctos para imágenes
+    const ext = path.extname(filePath).toLowerCase();
+    const mimeTypes = {
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.png': 'image/png',
+      '.gif': 'image/gif',
+      '.webp': 'image/webp'
+    };
+    if (mimeTypes[ext]) {
+      res.setHeader('Content-Type', mimeTypes[ext]);
+    }
+    // Cache de 1 hora para imágenes
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+  }
+}));
+
+// Configurar ruta para archivos web de Flutter
+// Busca en múltiples ubicaciones para flexibilidad en producción
+const FLUTTER_WEB_CANDIDATES = [
+  path.join(__dirname, 'public'),                  // ./public/ (estructura de producción)
+  path.join(__dirname, 'web'),                     // ./web/
+  path.join(__dirname, 'build', 'web'),            // ./build/web/
+  path.join(__dirname, '../APK_CC/build/web'),     // ../APK_CC/build/web/ (estructura de desarrollo)
+  path.join(__dirname, '../build/web'),             // ../build/web/
+];
+
+let FLUTTER_WEB_PATH = null;
+for (const candidate of FLUTTER_WEB_CANDIDATES) {
+  if (fs.existsSync(path.join(candidate, 'index.html'))) {
+    FLUTTER_WEB_PATH = candidate;
+    break;
+  }
+}
+
+// Verificar si se encontró la carpeta web de Flutter
+if (FLUTTER_WEB_PATH) {
+  console.log(`✅ Sirviendo archivos web de Flutter desde: ${FLUTTER_WEB_PATH}`);
+  
+  // Listar archivos para debug
+  try {
+    const files = fs.readdirSync(FLUTTER_WEB_PATH);
+    console.log(`Archivos encontrados (${files.length}):`, files.slice(0, 10).join(', '));
+    if (files.length > 10) console.log(`... y ${files.length - 10} más`);
+  } catch (err) {
+    console.log('Error leyendo archivos web:', err.message);
+  }
+} else {
+  console.log('');
+  console.log('⚠️  ========================================');
+  console.log('⚠️  NO SE ENCONTRÓ LA APP WEB DE FLUTTER');
+  console.log('⚠️  ========================================');
+  console.log('');
+  console.log('Ubicaciones buscadas:');
+  FLUTTER_WEB_CANDIDATES.forEach(c => console.log(`  ❌ ${c}`));
+  console.log('');
+  console.log('SOLUCIÓN: Copia la carpeta "build/web" de Flutter dentro de');
+  console.log(`          la carpeta del servidor como "web/"`);
+  console.log(`          Ruta esperada: ${path.join(__dirname, 'web')}`);
+  console.log('');
+  // Asignar un path por defecto para que el código posterior no falle
+  FLUTTER_WEB_PATH = path.join(__dirname, 'web');
+}
+
+// Estado global de la tienda (en memoria, con persistencia en disco)
+const STATE_FILE = path.join(__dirname, 'store_state.json');
+
+// Estado por defecto (se usa si no existe archivo de persistencia)
+const DEFAULT_STATE = {
   currentTicket: 0,
   lastTicket: 0,
   kioskEnabled: true,
@@ -27,8 +153,113 @@ const storeState = {
     accentColor: '4880FF',
     darkBackgroundColor: '010A23'
   },
-  // Nuevo: Mapa de cédulas por número de turno
-  ticketIdCards: new Map(), // {ticketNumber: idCard}
+  productos: [
+    {
+      id: 1,
+      tag: 'OFERTA',
+      nombre: 'Bistec de Primera',
+      descripcion: 'Corte premium seleccionado\nIdeal para parrilla',
+      precio: '$4.500',
+      imagenUrl: 'https://images.unsplash.com/photo-1690983325551-b922137727be?w=900&h=600&fit=crop&auto=format',
+      carrusel: 'A'
+    },
+    {
+      id: 2,
+      tag: 'PREMIUM',
+      nombre: 'Lomo Fino Premium',
+      descripcion: 'El mejor corte de la casa\nSuave y jugoso',
+      precio: '$8.200',
+      imagenUrl: 'https://images.unsplash.com/photo-1690983325551-b922137727be?w=900&h=600&fit=crop&auto=format',
+      carrusel: 'A'
+    },
+    {
+      id: 3,
+      tag: 'NUEVO',
+      nombre: 'Chuleta de Cerdo Ahumada',
+      descripcion: 'Ahumada artesanalmente\nSabor inigualable',
+      precio: '$3.800',
+      imagenUrl: 'https://images.unsplash.com/photo-1603048297172-c92544798d5a?w=900&h=600&fit=crop&auto=format',
+      carrusel: 'A'
+    },
+    {
+      id: 4,
+      tag: 'ESPECIAL',
+      nombre: 'Pechuga Rellena',
+      descripcion: 'Rellena con queso y jamón\nLista para hornear',
+      precio: '$5.500',
+      imagenUrl: 'https://images.unsplash.com/photo-1607623814075-e51df1bdc82f?w=900&h=1200&fit=crop&auto=format',
+      carrusel: 'B'
+    },
+    {
+      id: 5,
+      tag: 'BBQ',
+      nombre: 'Costillas BBQ',
+      descripcion: 'Marinadas 24 horas\ncon salsa artesanal',
+      precio: '$7.900',
+      imagenUrl: 'https://images.unsplash.com/photo-1690983330536-3b0089d07cf9?w=900&h=1200&fit=crop&auto=format',
+      carrusel: 'B'
+    },
+    {
+      id: 6,
+      tag: 'PROMO',
+      nombre: 'Filete de Cerdo',
+      descripcion: 'Corte fino premium\nsin grasa, listo para cocinar',
+      precio: '$9.100',
+      imagenUrl: 'https://images.unsplash.com/photo-1551028150-64b9f398f678?w=900&h=1200&fit=crop&auto=format',
+      carrusel: 'B'
+    }
+  ],
+  storeLogo: '',
+  ticketIdCards: {},
+  publicidadSecciones: []
+};
+
+// Cargar estado desde disco o usar defaults
+function loadState() {
+  try {
+    if (fs.existsSync(STATE_FILE)) {
+      const data = fs.readFileSync(STATE_FILE, 'utf8');
+      const saved = JSON.parse(data);
+      console.log('Estado restaurado desde store_state.json');
+      return saved;
+    }
+  } catch (e) {
+    console.error('Error cargando estado persistido:', e.message);
+  }
+  console.log('Usando estado por defecto (primera ejecución)');
+  return JSON.parse(JSON.stringify(DEFAULT_STATE));
+}
+
+// Guardar estado a disco (se llama después de cada mutación importante)
+function saveState() {
+  try {
+    const toSave = {
+      productos: storeState.productos,
+      storeLogo: storeState.storeLogo,
+      colorsMap: storeState.colorsMap,
+      promoImages: storeState.promoImages,
+      publicidadSecciones: storeState.publicidadSecciones,
+      // NO persistimos currentTicket/lastTicket (se reinician al abrir)
+      // NI ticketIdCards (son temporales por jornada)
+    };
+    fs.writeFileSync(STATE_FILE, JSON.stringify(toSave, null, 2), 'utf8');
+  } catch (e) {
+    console.error('Error guardando estado:', e.message);
+  }
+}
+
+// Inicializar estado
+const loadedState = loadState();
+const storeState = {
+  currentTicket: 0,
+  lastTicket: 0,
+  kioskEnabled: true,
+  promoImages: loadedState.promoImages || DEFAULT_STATE.promoImages,
+  colorsMap: loadedState.colorsMap || DEFAULT_STATE.colorsMap,
+  productos: loadedState.productos || DEFAULT_STATE.productos,
+  publicidadSecciones: loadedState.publicidadSecciones || DEFAULT_STATE.publicidadSecciones,
+  storeLogo: loadedState.storeLogo || '',
+  ticketIdCards: new Map(),
   connectedClients: new Set()
 };
 
@@ -37,7 +268,6 @@ function getLocalIP() {
   const interfaces = os.networkInterfaces();
   for (const interfaceName in interfaces) {
     for (const iface of interfaces[interfaceName]) {
-      // Ignorar direcciones internas y no IPv4
       if (iface.family === 'IPv4' && !iface.internal) {
         return iface.address;
       }
@@ -56,9 +286,14 @@ function broadcast(message) {
   });
 }
 
+// Función para construir la URL base del servidor
+function getBaseUrl(req) {
+  const host = req.headers.host || `${getLocalIP()}:${PORT}`;
+  return `http://${host}`;
+}
+
 // Función para enviar el estado completo a un cliente específico
 function sendFullState(client) {
-  // Convertir Map a objeto para JSON
   const ticketIdCardsObj = {};
   storeState.ticketIdCards.forEach((value, key) => {
     ticketIdCardsObj[key] = value;
@@ -72,12 +307,328 @@ function sendFullState(client) {
       kioskEnabled: storeState.kioskEnabled,
       promoImages: storeState.promoImages,
       colorsMap: storeState.colorsMap,
+      productos: storeState.productos,
+      publicidadSecciones: storeState.publicidadSecciones,
+      storeLogo: storeState.storeLogo,
       ticketIdCards: ticketIdCardsObj
     }
   }));
 }
 
-// Manejo de conexiones WebSocket
+// ==========================================
+// API REST — Productos de la Vitrina Digital
+// ==========================================
+
+// GET /api/productos — Obtener todos los productos
+app.get('/api/productos', (req, res) => {
+  res.json({
+    success: true,
+    data: storeState.productos
+  });
+});
+
+// PUT /api/productos/update/:id — Actualizar un producto (con imagen opcional)
+app.put('/api/productos/update/:id', upload.single('imagen'), (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const productoIndex = storeState.productos.findIndex(p => p.id === id);
+    
+    if (productoIndex === -1) {
+      return res.status(404).json({ success: false, error: 'Producto no encontrado' });
+    }
+    
+    // Actualizar campos de texto si se envían
+    const { tag, nombre, descripcion, precio } = req.body;
+    if (tag !== undefined) storeState.productos[productoIndex].tag = tag;
+    if (nombre !== undefined) storeState.productos[productoIndex].nombre = nombre;
+    if (descripcion !== undefined) storeState.productos[productoIndex].descripcion = descripcion;
+    if (precio !== undefined) storeState.productos[productoIndex].precio = precio;
+    
+    // Actualizar imagen si se subió una nueva
+    if (req.file) {
+      // Eliminar la imagen anterior si es local
+      const oldUrl = storeState.productos[productoIndex].imagenUrl;
+      if (oldUrl && oldUrl.includes('/uploads/')) {
+        const oldFilename = path.basename(oldUrl);
+        const oldPath = path.join(UPLOADS_DIR, oldFilename);
+        if (fs.existsSync(oldPath)) {
+          fs.unlinkSync(oldPath);
+        }
+      }
+      
+      storeState.productos[productoIndex].imagenUrl = `/uploads/${req.file.filename}`;
+    }
+    
+    console.log(`Producto ${id} actualizado:`, storeState.productos[productoIndex].nombre);
+    
+    // Persistir cambios a disco
+    saveState();
+    
+    // Broadcast a todos los clientes WebSocket
+    broadcast({
+      type: 'PRODUCTOS_UPDATED',
+      data: { productos: storeState.productos }
+    });
+    
+    res.json({
+      success: true,
+      data: storeState.productos[productoIndex]
+    });
+  } catch (error) {
+    console.error('Error actualizando producto:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// ==========================================
+// API REST — Logo de la Tienda
+// ==========================================
+
+// GET /api/logo — Obtener el logo actual
+app.get('/api/logo', (req, res) => {
+  res.json({
+    success: true,
+    data: { logoUrl: storeState.storeLogo }
+  });
+});
+
+// POST /api/logo/update — Subir nuevo logo
+app.post('/api/logo/update', upload.single('logo'), (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, error: 'No se envió ninguna imagen' });
+    }
+    
+    // Eliminar logo anterior si es local
+    if (storeState.storeLogo && storeState.storeLogo.includes('/uploads/')) {
+      const oldFilename = path.basename(storeState.storeLogo);
+      const oldPath = path.join(UPLOADS_DIR, oldFilename);
+      if (fs.existsSync(oldPath)) {
+        fs.unlinkSync(oldPath);
+      }
+    }
+    
+    storeState.storeLogo = `/uploads/${req.file.filename}`;
+    
+    console.log('Logo actualizado:', storeState.storeLogo);
+    
+    // Persistir cambios a disco
+    saveState();
+    
+    // Broadcast a todos los clientes
+    broadcast({
+      type: 'LOGO_UPDATED',
+      data: { logoUrl: storeState.storeLogo }
+    });
+    
+    res.json({
+      success: true,
+      data: { logoUrl: storeState.storeLogo }
+    });
+  } catch (error) {
+    console.error('Error actualizando logo:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// ==========================================
+// API REST — Publicidad
+// ==========================================
+
+// POST /api/publicidad/upload — Subir imagen para sección de publicidad
+app.post('/api/publicidad/upload', upload.single('imagen'), (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, error: 'No se envió ninguna imagen' });
+    }
+    const imageUrl = `/uploads/${req.file.filename}`;
+    console.log('Imagen de publicidad subida:', imageUrl);
+    res.json({
+      success: true,
+      data: { imageUrl }
+    });
+  } catch (error) {
+    console.error('Error subiendo imagen de publicidad:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// ==========================================
+// Endpoint de estado
+// ==========================================
+
+app.get('/status', (req, res) => {
+  res.json({
+    status: 'online',
+    connectedClients: storeState.connectedClients.size,
+    storeState: {
+      currentTicket: storeState.currentTicket,
+      lastTicket: storeState.lastTicket,
+      kioskEnabled: storeState.kioskEnabled,
+      productosCount: storeState.productos.length,
+      hasLogo: !!storeState.storeLogo
+    }
+  });
+});
+
+// ==========================================
+// Endpoint de diagnóstico — para depurar problemas de imágenes
+// Acceder desde el navegador: http://IP:3005/api/diagnostico
+// ==========================================
+
+app.get('/api/diagnostico', (req, res) => {
+  const baseUrl = getBaseUrl(req);
+  
+  // 1. Verificar carpeta uploads
+  const uploadsExists = fs.existsSync(UPLOADS_DIR);
+  let uploadsFiles = [];
+  if (uploadsExists) {
+    try {
+      uploadsFiles = fs.readdirSync(UPLOADS_DIR).map(f => ({
+        nombre: f,
+        tamaño: fs.statSync(path.join(UPLOADS_DIR, f)).size,
+        urlAcceso: `${baseUrl}/uploads/${f}`
+      }));
+    } catch (e) {
+      uploadsFiles = [{ error: e.message }];
+    }
+  }
+  
+  // 2. Verificar cada imagen de producto
+  const productosCheck = storeState.productos.map(p => {
+    const esLocal = p.imagenUrl && p.imagenUrl.startsWith('/uploads/');
+    const esExterna = p.imagenUrl && (p.imagenUrl.startsWith('http://') || p.imagenUrl.startsWith('https://'));
+    let archivoExiste = null;
+    
+    if (esLocal) {
+      const filename = path.basename(p.imagenUrl);
+      archivoExiste = fs.existsSync(path.join(UPLOADS_DIR, filename));
+    }
+    
+    return {
+      id: p.id,
+      nombre: p.nombre,
+      imagenUrl: p.imagenUrl,
+      tipoUrl: esLocal ? 'LOCAL (/uploads/)' : esExterna ? 'EXTERNA (http/https)' : 'DESCONOCIDA',
+      archivoExisteEnDisco: archivoExiste,
+      urlCompleta: esLocal ? `${baseUrl}${p.imagenUrl}` : p.imagenUrl
+    };
+  });
+  
+  // 3. Verificar logo
+  const logoCheck = {
+    logoUrl: storeState.storeLogo,
+    esLocal: storeState.storeLogo && storeState.storeLogo.startsWith('/uploads/'),
+    archivoExiste: null,
+    urlCompleta: null
+  };
+  if (logoCheck.esLocal) {
+    const filename = path.basename(storeState.storeLogo);
+    logoCheck.archivoExiste = fs.existsSync(path.join(UPLOADS_DIR, filename));
+    logoCheck.urlCompleta = `${baseUrl}${storeState.storeLogo}`;
+  }
+  
+  // 4. Verificar Flutter web build
+  const flutterWebExists = fs.existsSync(FLUTTER_WEB_PATH);
+  const flutterIndexExists = flutterWebExists && fs.existsSync(path.join(FLUTTER_WEB_PATH, 'index.html'));
+  
+  res.json({
+    diagnostico: '🔍 Diagnóstico del servidor',
+    baseUrlDetectada: baseUrl,
+    timestamp: new Date().toISOString(),
+    
+    servidor: {
+      puerto: PORT,
+      ipLocal: getLocalIP(),
+      uploadsDir: UPLOADS_DIR,
+      flutterWebDir: FLUTTER_WEB_PATH
+    },
+    
+    carpetaUploads: {
+      existe: uploadsExists,
+      cantidadArchivos: uploadsFiles.length,
+      archivos: uploadsFiles
+    },
+    
+    productos: productosCheck,
+    
+    logo: logoCheck,
+    
+    flutterWeb: {
+      carpetaExiste: flutterWebExists,
+      indexHtmlExiste: flutterIndexExists,
+      rutaActual: FLUTTER_WEB_PATH,
+      rutasBuscadas: FLUTTER_WEB_CANDIDATES.map(c => ({
+        ruta: c,
+        existe: fs.existsSync(path.join(c, 'index.html'))
+      })),
+      solucion: !flutterIndexExists 
+        ? `Copia el contenido de "build/web" a: ${path.join(__dirname, 'web')}` 
+        : 'OK - Flutter web encontrado'
+    },
+    
+    instrucciones: [
+      'Si archivoExisteEnDisco es false: el archivo de imagen no está en la carpeta uploads/',
+      'Si tipoUrl es EXTERNA: la imagen se carga desde internet (Unsplash, etc.)',
+      'Copia las URLs de "urlCompleta" y pégalas directamente en el navegador para probar',
+      'Si flutterWeb.indexHtmlExiste es false: copia la carpeta build/web dentro de la carpeta del servidor como "web/"'
+    ]
+  });
+});
+
+// ==========================================
+// Middleware de manejo de errores (debe ir DESPUÉS de las rutas)
+// ==========================================
+
+app.use((err, req, res, next) => {
+  if (err instanceof multer.MulterError) {
+    console.error('Error de Multer:', err.message);
+    return res.status(400).json({ success: false, error: `Error de subida: ${err.message}` });
+  }
+  if (err) {
+    console.error('Error en middleware:', err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+  next();
+});
+
+// ==========================================
+// SPA (Single Page Application) Routing
+// Para Flutter Web: cualquier ruta no manejada debe devolver index.html
+// ==========================================
+
+app.get('*', (req, res, next) => {
+  // Si es una ruta de API, continuar con el siguiente middleware
+  if (req.path.startsWith('/api/') || 
+      req.path.startsWith('/uploads/') || 
+      req.path.startsWith('/status')) {
+    return next();
+  }
+  
+  // Verificar si el archivo solicitado existe en la carpeta web de Flutter
+  if (fs.existsSync(FLUTTER_WEB_PATH)) {
+    const requestedPath = path.join(FLUTTER_WEB_PATH, req.path);
+    
+    // Si el archivo existe, servirlo
+    if (fs.existsSync(requestedPath) && fs.statSync(requestedPath).isFile()) {
+      return res.sendFile(requestedPath);
+    }
+    
+    // Si no existe el archivo, servir index.html para SPA routing
+    const indexPath = path.join(FLUTTER_WEB_PATH, 'index.html');
+    if (fs.existsSync(indexPath)) {
+      return res.sendFile(indexPath);
+    }
+  }
+  
+  // Si no hay archivo web, devolver 404
+  res.status(404).send('Página no encontrada. Ejecuta "flutter build web" primero.');
+});
+
+// ==========================================
+// WebSocket — Manejo de conexiones
+// ==========================================
+
 wss.on('connection', (ws) => {
   console.log('Nuevo cliente conectado');
   storeState.connectedClients.add(ws);
@@ -184,6 +735,15 @@ wss.on('connection', (ws) => {
           });
           break;
           
+        case 'UPDATE_PUBLICIDAD_SECCIONES':
+          storeState.publicidadSecciones = data.data.publicidadSecciones;
+          saveState(); // Guardamos porque es algo estático importante
+          broadcast({
+            type: 'PUBLICIDAD_SECCIONES_UPDATED',
+            data: { publicidadSecciones: storeState.publicidadSecciones }
+          });
+          break;
+          
         case 'PING':
           ws.send(JSON.stringify({ type: 'PONG' }));
           break;
@@ -205,18 +765,6 @@ wss.on('connection', (ws) => {
   });
 });
 
-// Endpoint HTTP para verificar estado del servidor
-app.get('/status', (req, res) => {
-  res.json({
-    status: 'online',
-    connectedClients: storeState.connectedClients.size,
-    storeState: storeState
-  });
-});
-
-// Servir archivos estáticos si es necesario
-app.use(express.static('public'));
-
 // Iniciar servidor
 server.listen(PORT, () => {
   const localIP = getLocalIP();
@@ -231,7 +779,15 @@ server.listen(PORT, () => {
   console.log(`- Turno actual: ${storeState.currentTicket}`);
   console.log(`- Último turno: ${storeState.lastTicket}`);
   console.log(`- Kiosco habilitado: ${storeState.kioskEnabled}`);
+  console.log(`- Productos en vitrina: ${storeState.productos.length}`);
+  console.log(`- Logo configurado: ${storeState.storeLogo ? 'Sí' : 'No'}`);
   console.log(`- Clientes conectados: ${storeState.connectedClients.size}`);
+  console.log('=========================================');
+  console.log('API REST disponible:');
+  console.log(`  GET  /api/productos`);
+  console.log(`  PUT  /api/productos/update/:id`);
+  console.log(`  GET  /api/logo`);
+  console.log(`  POST /api/logo/update`);
   console.log('=========================================');
   console.log('Esperando conexiones de dispositivos...');
 });

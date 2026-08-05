@@ -11,6 +11,7 @@ import 'features/ip_configuration/presentation/ip_configuration_screen.dart';
 import 'features/kiosk/presentation/kiosk_screen.dart';
 import 'features/led_display/presentation/led_display_screen.dart';
 import 'features/role_selection/presentation/role_selection_screen.dart';
+import 'features/publicidad/presentation/publicidad_screen.dart';
 import 'theme/app_theme.dart';
 import 'theme/app_colors.dart';
 
@@ -146,6 +147,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             break;
           case DeviceRole.control:
             homeScreen = ControlPanelScreen(
+              roleService: widget.roleService,
+              queueManager: widget.queueManager,
+            );
+            break;
+          case DeviceRole.publicidad:
+            homeScreen = PublicidadScreen(
               roleService: widget.roleService,
               queueManager: widget.queueManager,
             );

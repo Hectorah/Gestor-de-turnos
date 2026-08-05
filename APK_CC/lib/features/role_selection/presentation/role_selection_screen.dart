@@ -4,10 +4,12 @@ import '../../../core/services/queue_manager.dart';
 import '../../../core/services/websocket_service.dart';
 import '../../../core/utils/responsive_utils.dart';
 import '../../../theme/app_colors.dart';
+import '../../../widgets/dynamic_store_logo.dart';
 import '../../ip_configuration/presentation/ip_configuration_screen.dart';
 import '../../kiosk/presentation/kiosk_screen.dart';
 import '../../led_display/presentation/led_display_screen.dart';
 import '../../control_panel/presentation/control_panel_screen.dart';
+import '../../publicidad/presentation/publicidad_screen.dart';
 
 /// Pantalla inicial para configurar el rol del dispositivo si no existe ninguno persistido.
 class RoleSelectionScreen extends StatefulWidget {
@@ -59,6 +61,12 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
         break;
       case DeviceRole.control:
         nextScreen = ControlPanelScreen(
+          roleService: widget.roleService,
+          queueManager: widget.queueManager,
+        );
+        break;
+      case DeviceRole.publicidad:
+        nextScreen = PublicidadScreen(
           roleService: widget.roleService,
           queueManager: widget.queueManager,
         );
@@ -168,16 +176,14 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      _buildAssetLogo(
-                        context: context,
-                        path: 'assets/logos/carni.jpg',
+                      DynamicStoreLogo(
                         height: logoHeight,
                         borderRadius: context.sp(1.0),
                       ),
                       SizedBox(width: context.wp(4.0)),
                       _buildAssetLogo(
                         context: context,
-                        path: 'assets/logos/logo-klk.png',
+                        path: 'assets/logos/logo_klk.png',
                         height: logoHeight,
                         borderRadius: context.sp(1.0),
                       ),
@@ -220,9 +226,10 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
 
                   // Contenedor de las tarjetas de selección
                   context.isTabletOrTv
-                      ? Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      ? Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: context.wp(2.0),
+                          runSpacing: context.hp(2.0),
                           children: _buildRoleCards(context, maxCardWidth),
                         )
                       : Column(
@@ -277,6 +284,18 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
         icon: Icons.support_agent_rounded,
         accentColor: AppColors.controlButtonBg,
         role: DeviceRole.control,
+        width: maxWidth,
+        cardPadding: cardPadding,
+        vMargin: verticalMargin,
+        hMargin: horizontalMargin,
+      ),
+      _buildCard(
+        context: context,
+        title: 'Publicidad',
+        subtitle: 'Secciones y carruseles publicitarios por categoría.',
+        icon: Icons.storefront_rounded,
+        accentColor: AppColors.success, // o cualquier otro color de AppColors
+        role: DeviceRole.publicidad,
         width: maxWidth,
         cardPadding: cardPadding,
         vMargin: verticalMargin,

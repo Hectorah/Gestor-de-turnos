@@ -4,7 +4,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 enum DeviceRole {
   kiosk('kiosk'),
   led('led'),
-  control('control');
+  control('control'),
+  publicidad('publicidad');
 
   final String value;
   const DeviceRole(this.value);

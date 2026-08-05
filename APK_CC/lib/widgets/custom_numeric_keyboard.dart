@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../core/utils/responsive_utils.dart';
 
 /// Un teclado numérico táctil premium, responsivo y adaptado al diseño de la plantilla.
+/// Con soporte básico para Android TV (autofocus y navegación mejorada).
 class CustomNumericKeyboard extends StatelessWidget {
   /// Callback disparado cuando se pulsa un dígito (0-9).
   final Function(String) onKeyPressed;
