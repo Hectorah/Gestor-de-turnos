@@ -1,14 +1,18 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:gestor_de_turnos/main.dart';
-import 'package:gestor_de_turnos/core/services/role_service.dart';
-import 'package:gestor_de_turnos/core/services/queue_manager.dart';
-import 'package:gestor_de_turnos/core/services/websocket_service.dart';
+import 'package:turnero/main.dart';
+import 'package:turnero/core/services/role_service.dart';
+import 'package:turnero/core/services/queue_manager.dart';
+import 'package:turnero/core/services/websocket_service.dart';
 
 void main() {
   testWidgets('Prueba de humo del flujo inicial de selección de rol', (WidgetTester tester) async {
     // Configura valores iniciales de prueba para SharedPreferences
-    SharedPreferences.setMockInitialValues({});
+    // Incluye una IP de servidor para que muestre la pantalla de selección de rol
+    SharedPreferences.setMockInitialValues({
+      'websocket_server_ip': '192.168.1.100',
+      'websocket_server_port': '3005',
+    });
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     
     final roleService = RoleService(prefs);

@@ -1,14 +1,15 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../../core/services/queue_manager.dart';
 
 class PublicidadCarouselScreen extends StatefulWidget {
   final Map<String, dynamic> seccion;
-  final String serverBaseUrl;
+  final QueueManager queueManager;
 
   const PublicidadCarouselScreen({
     super.key,
     required this.seccion,
-    required this.serverBaseUrl,
+    required this.queueManager,
   });
 
   @override
@@ -16,10 +17,13 @@ class PublicidadCarouselScreen extends StatefulWidget {
 }
 
 class _PublicidadCarouselScreenState extends State<PublicidadCarouselScreen> {
-  final PageController _pageController = PageController();
   Timer? _timer;
   int _currentPage = 0;
   List<String> _imagenes = [];
+
+  // Configuración actual
+  int _tiempoSegundos = 5;
+  String _transicionTipo = 'fade';
 
   @override
   void initState() {
@@ -27,6 +31,26 @@ class _PublicidadCarouselScreenState extends State<PublicidadCarouselScreen> {
     final rawImgs = widget.seccion['imagenes'] as List<dynamic>? ?? [];
     _imagenes = rawImgs.map((e) => e.toString()).toList();
 
+    widget.queueManager.publicidadConfigNotifier.addListener(_onConfigChanged);
+    _loadConfig();
+
+    if (_imagenes.isNotEmpty) {
+      _startAutoPlay();
+    }
+  }
+
+  void _loadConfig() {
+    final config = widget.queueManager.publicidadConfigNotifier.value;
+    _tiempoSegundos = config['tiempoSegundos'] ?? 5;
+    _transicionTipo = config['transicionTipo'] ?? 'fade';
+  }
+
+  void _onConfigChanged() {
+    if (!mounted) return;
+    setState(() {
+      _loadConfig();
+    });
+    // Restart timer to apply new time immediately if changed
     if (_imagenes.isNotEmpty) {
       _startAutoPlay();
     }
@@ -35,24 +59,21 @@ class _PublicidadCarouselScreenState extends State<PublicidadCarouselScreen> {
   @override
   void dispose() {
     _timer?.cancel();
-    _pageController.dispose();
+    widget.queueManager.publicidadConfigNotifier.removeListener(_onConfigChanged);
     super.dispose();
   }
 
   void _startAutoPlay() {
-    _timer = Timer.periodic(const Duration(seconds: 5), (Timer timer) {
-      if (_currentPage < _imagenes.length - 1) {
-        _currentPage++;
-      } else {
-        _currentPage = 0;
-      }
-      if (_pageController.hasClients) {
-        _pageController.animateToPage(
-          _currentPage,
-          duration: const Duration(milliseconds: 800),
-          curve: Curves.easeInOut,
-        );
-      }
+    _timer?.cancel();
+    _timer = Timer.periodic(Duration(seconds: _tiempoSegundos), (Timer timer) {
+      if (!mounted) return;
+      setState(() {
+        if (_currentPage < _imagenes.length - 1) {
+          _currentPage++;
+        } else {
+          _currentPage = 0;
+        }
+      });
     });
   }
 
@@ -60,12 +81,29 @@ class _PublicidadCarouselScreenState extends State<PublicidadCarouselScreen> {
     if (url.startsWith('http://') || url.startsWith('https://')) {
       return url;
     }
-    // Si no tiene prefijo http, asumimos que es una ruta local en el backend
-    String baseUrl = widget.serverBaseUrl;
+    String baseUrl = widget.queueManager.webSocketService.getServerIp();
     if (!baseUrl.startsWith('http')) {
       baseUrl = 'http://$baseUrl';
     }
     return '$baseUrl$url';
+  }
+
+  Widget _buildTransition(Widget child, Animation<double> animation) {
+    switch (_transicionTipo) {
+      case 'slide_h':
+        final slideIn = Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero).animate(animation);
+        return SlideTransition(position: slideIn, child: child);
+      case 'slide_v':
+        final slideIn = Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero).animate(animation);
+        return SlideTransition(position: slideIn, child: child);
+      case 'scale':
+        return ScaleTransition(scale: animation, child: child);
+      case 'none':
+        return child; // Instantáneo
+      case 'fade':
+      default:
+        return FadeTransition(opacity: animation, child: child);
+    }
   }
 
   @override
@@ -75,42 +113,36 @@ class _PublicidadCarouselScreenState extends State<PublicidadCarouselScreen> {
       body: Stack(
         children: [
           if (_imagenes.isEmpty)
-            Center(
+            const Center(
               child: Text(
                 'No hay imágenes para esta sección.',
                 style: TextStyle(color: Colors.white, fontSize: 24),
               ),
             )
           else
-            PageView.builder(
-              controller: _pageController,
-              onPageChanged: (int page) {
-                setState(() {
-                  _currentPage = page;
-                });
-              },
-              itemCount: _imagenes.length,
-              itemBuilder: (context, index) {
-                return Image.network(
-                  _buildImageUrl(_imagenes[index]),
-                  fit: BoxFit.cover,
-                  width: double.infinity,
-                  height: double.infinity,
-                  errorBuilder: (context, error, stackTrace) {
-                    return const Center(
-                      child: Icon(Icons.broken_image, color: Colors.white54, size: 100),
-                    );
-                  },
-                );
-              },
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 800),
+              transitionBuilder: _buildTransition,
+              child: Image.network(
+                _buildImageUrl(_imagenes[_currentPage]),
+                key: ValueKey<int>(_currentPage),
+                fit: BoxFit.cover,
+                width: double.infinity,
+                height: double.infinity,
+                errorBuilder: (context, error, stackTrace) {
+                  return const Center(
+                    child: Icon(Icons.broken_image, color: Colors.white54, size: 100),
+                  );
+                },
+              ),
             ),
           
-          // Botón de regreso flotante (útil si hay un touch screen)
+          // Botón de regreso flotante
           Positioned(
             top: 40,
             left: 20,
             child: Container(
-              decoration: BoxDecoration(
+              decoration: const BoxDecoration(
                 color: Colors.black45,
                 shape: BoxShape.circle,
               ),

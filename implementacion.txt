@@ -1,0 +1,11 @@
+1 - al cambiar el color principal, no se ve el numero que deberia mostrar en el centro.
+
+2 - falta que tome secciones importantes al cambiar el color:
+
+primary : color de la barra inferior que carga las imagenes. color del 
+punto que marca la imagen que se esta mostrando en los carrousel, color de la 
+etiqueta (el texto no).
+
+secundary: Precio.
+
+estos son los ajustes que falta por agregarle la parametrizacion de los colores.

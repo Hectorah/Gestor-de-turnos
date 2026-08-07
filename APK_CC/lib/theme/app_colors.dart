@@ -21,12 +21,12 @@ class AppColors {
 
   /// Constructor parametrizable con los colores por defecto especificados por el usuario.
   AppColors({
-    Color primaryColor = const Color(0xFF24306E),
-    Color secondaryColor = const Color(0xFF001756),
-    Color backgroundColor = const Color(0xFFEFF0F4),
-    Color surfaceColor = const Color(0xFFFFFFFF),
-    Color accentColor = const Color(0xFF4880FF),
-    Color darkBackgroundColor = const Color(0xFF010A23),
+    Color primaryColor = const Color(0xFF0046AD),       // Azul Rey
+    Color secondaryColor = const Color(0xFF64748B),     // Gris secundario
+    Color backgroundColor = const Color(0xFFF8FAFC),    // Fondo claro
+    Color surfaceColor = const Color(0xFFFFFFFF),       // Superficie blanca
+    Color accentColor = const Color(0xFFE2E8F0),        // Acento gris claro
+    Color darkBackgroundColor = const Color(0xFF0F172A), // Fondo oscuro para tema oscuro
   })  : _primaryColor = primaryColor,
         _secondaryColor = secondaryColor,
         _backgroundColor = backgroundColor,
@@ -60,12 +60,13 @@ class AppColors {
   static Color get primary => instance._primaryColor;
   static Color get secondary => instance._secondaryColor;
   static Color get accent => instance._accentColor;
+  static Color get foreground => instance._darkBackgroundColor; // #0F172A para texto
 
   // Colores del Kiosco Digital (Fondo Claro parametrizado)
   static Color get kioskBackground => instance._backgroundColor;
   static Color get kioskSurface => instance._surfaceColor;
-  static Color get kioskTextPrimary => instance._secondaryColor; // Azul marino oscuro para legibilidad
-  static Color get kioskTextSecondary => instance._primaryColor.withValues(alpha: 0.7);
+  static Color get kioskTextPrimary => instance._darkBackgroundColor; // #0F172A para legibilidad
+  static Color get kioskTextSecondary => instance._secondaryColor.withValues(alpha: 0.7);
   static Color get kioskCardBorder => instance._primaryColor.withValues(alpha: 0.12);
   static Color get keyboardButtonBg => instance._backgroundColor;
   static Color get keyboardConfirmBg => const Color(0xFF2B8A3E); // Éxito (Verde)
@@ -79,11 +80,11 @@ class AppColors {
   static Color get ledTextPrimary => instance._surfaceColor;
   static Color get ledTextSecondary => instance._backgroundColor.withValues(alpha: 0.7);
 
-  // Colores del Panel de Control (Carnicero)
+  // Colores del Panel de Control (Turnero)
   static Color get controlBackground => instance._backgroundColor;
   static Color get controlCardBg => instance._surfaceColor;
-  static Color get controlTextPrimary => instance._secondaryColor;
-  static Color get controlTextSecondary => instance._primaryColor.withValues(alpha: 0.8);
+  static Color get controlTextPrimary => instance._darkBackgroundColor; // #0F172A para texto
+  static Color get controlTextSecondary => instance._secondaryColor.withValues(alpha: 0.8);
   static Color get controlButtonBg => instance._accentColor;
   static Color get controlButtonActive => instance._secondaryColor;
 

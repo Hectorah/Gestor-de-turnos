@@ -1,6 +1,6 @@
 {
-    "name": "carniceria_turnos",
-    "short_name": "carniceria_turnos",
+    "name": "Turnero - Gestor de Turnos",
+    "short_name": "Turnero",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

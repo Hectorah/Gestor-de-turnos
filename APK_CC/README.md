@@ -1,6 +1,6 @@
-# Gestor de Turnos - Sincronización en Red Local
+# Turnero - Gestor de Turnos Multiplataforma
 
-Sistema de turnos para carnicerías con sincronización en tiempo real mediante WebSocket. Permite conectar múltiples dispositivos Android (Kiosco, TV, Mostrador) en una red Wi-Fi local.
+Sistema de turnos multiplataforma con sincronización en tiempo real mediante WebSocket. Permite conectar múltiples dispositivos (Kiosco, TV, Mostrador) en una red Wi-Fi local.
 
 ## Características
 
@@ -131,7 +131,7 @@ flutter build apk --release
 ## Estructura del Proyecto
 
 ```
-carniceria_turnos/
+turnero/
 ├── lib/
 │   ├── core/
 │   │   ├── services/
@@ -180,4 +180,4 @@ flutter run -d emulator-5558  # Mostrador
 
 ## Licencia
 
-Uso interno para Gestor de Turnosría.
+Uso interno para Turnero - Gestor de Turnos Multiplataforma.

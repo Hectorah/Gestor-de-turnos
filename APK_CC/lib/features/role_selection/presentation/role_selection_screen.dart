@@ -157,86 +157,78 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
         : context.hp(6.5);
 
     return Scaffold(
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Colors.white, Color(0xFFECEFF1)],
-          ),
-        ),
-        child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.all(padding),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  // 1. CABECERA: Logos reales en el centro uno al lado del otro
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      DynamicStoreLogo(
-                        height: logoHeight,
-                        borderRadius: context.sp(1.0),
-                      ),
-                      SizedBox(width: context.wp(4.0)),
-                      _buildAssetLogo(
-                        context: context,
-                        path: 'assets/logos/logo_klk.png',
-                        height: logoHeight,
-                        borderRadius: context.sp(1.0),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: context.hp(2.5)),
-                  GestureDetector(
-                    onLongPress: _handleTitleLongPress,
-                    child: Text(
-                      'GESTOR DE TURNOS',
-                      style: TextStyle(
-                        fontSize: context.isTabletOrTv
-                            ? context.sp(3.0)
-                            : context.sp(5.5),
-                        fontWeight: FontWeight.w900,
-                        color: _isLongPressing
-                            ? AppColors.accent
-                            : AppColors.primary,
-                        letterSpacing: 2.0,
-                      ),
+      backgroundColor: const Color(0xFFF8FAFC),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.all(padding),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                // 1. CABECERA: Logos reales en el centro uno al lado del otro
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    DynamicStoreLogo(
+                      height: logoHeight,
+                      borderRadius: context.sp(1.0),
                     ),
-                  ),
-                  Text(
-                    'Seleccione el rol de este dispositivo para iniciar',
+                    SizedBox(width: context.wp(4.0)),
+                    _buildAssetLogo(
+                      context: context,
+                      path: 'assets/logos/logo_klk.png',
+                      height: logoHeight,
+                      borderRadius: context.sp(1.0),
+                    ),
+                  ],
+                ),
+                SizedBox(height: context.hp(2.5)),
+                GestureDetector(
+                  onLongPress: _handleTitleLongPress,
+                  child: Text(
+                    'GESTOR DE TURNOS',
                     style: TextStyle(
                       fontSize: context.isTabletOrTv
-                          ? context.sp(1.6)
-                          : context.sp(3.2),
-                      color: AppColors.kioskTextSecondary,
-                      fontWeight: FontWeight.w500,
+                          ? context.sp(3.0)
+                          : context.sp(5.5),
+                      fontWeight: FontWeight.w900,
+                      color: _isLongPressing
+                          ? AppColors.primary.withValues(alpha: 0.7)
+                          : AppColors.primary,
+                      letterSpacing: 2.0,
                     ),
-                    textAlign: TextAlign.center,
                   ),
+                ),
+                Text(
+                  'Seleccione el rol de este dispositivo para iniciar',
+                  style: TextStyle(
+                    fontSize: context.isTabletOrTv
+                        ? context.sp(1.6)
+                        : context.sp(3.2),
+                    color: const Color(0xFF0F172A).withValues(alpha: 0.7),
+                    fontWeight: FontWeight.w500,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
 
-                  // Información de conexión
-                  SizedBox(height: context.hp(1.0)),
-                  _buildConnectionInfo(context),
+                // Información de conexión
+                SizedBox(height: context.hp(1.0)),
+                _buildConnectionInfo(context),
 
-                  SizedBox(height: spacing * 1.8),
+                SizedBox(height: spacing * 1.8),
 
-                  // Contenedor de las tarjetas de selección
-                  context.isTabletOrTv
-                      ? Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: context.wp(2.0),
-                          runSpacing: context.hp(2.0),
-                          children: _buildRoleCards(context, maxCardWidth),
-                        )
-                      : Column(
-                          children: _buildRoleCards(context, maxCardWidth),
-                        ),
-                ],
-              ),
+                // Contenedor de las tarjetas de selección
+                context.isTabletOrTv
+                    ? Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: context.wp(2.0),
+                        runSpacing: context.hp(2.0),
+                        children: _buildRoleCards(context, maxCardWidth),
+                      )
+                    : Column(
+                        children: _buildRoleCards(context, maxCardWidth),
+                      ),
+              ],
             ),
           ),
         ),
@@ -270,7 +262,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
         title: 'Visor LED (TV)',
         subtitle: 'Pantalla informativa de turnos para clientes en local.',
         icon: Icons.tv_rounded,
-        accentColor: AppColors.accent,
+        accentColor: AppColors.primary,
         role: DeviceRole.led,
         width: maxWidth,
         cardPadding: cardPadding,
@@ -282,7 +274,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
         title: 'Panel de Control',
         subtitle: 'Control del personal del mostrador para llamar turnos.',
         icon: Icons.support_agent_rounded,
-        accentColor: AppColors.controlButtonBg,
+        accentColor: AppColors.primary,
         role: DeviceRole.control,
         width: maxWidth,
         cardPadding: cardPadding,
@@ -294,7 +286,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
         title: 'Publicidad',
         subtitle: 'Secciones y carruseles publicitarios por categoría.',
         icon: Icons.storefront_rounded,
-        accentColor: AppColors.success, // o cualquier otro color de AppColors
+        accentColor: AppColors.primary,
         role: DeviceRole.publicidad,
         width: maxWidth,
         cardPadding: cardPadding,

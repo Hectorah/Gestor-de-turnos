@@ -137,14 +137,16 @@ const STATE_FILE = path.join(__dirname, 'store_state.json');
 
 // Estado por defecto (se usa si no existe archivo de persistencia)
 const DEFAULT_STATE = {
-  currentTicket: 0,
-  lastTicket: 0,
+  areas: [
+    { id: 'carniceria', nombre: 'Carnicería', currentTicket: 0, lastTicket: 0, kioskEnabled: true, apiEnabled: false, apiUrl: '', ledColorPrimary: '0xFFD32F2F', ledColorSecondary: '0xFFFFD600' }
+  ],
   kioskEnabled: true,
   promoImages: [
-    'https://images.unsplash.com/photo-1544025162-d76694265947?w=800&auto=format&fit=crop&q=60',
-    'https://images.unsplash.com/photo-1607623814075-e51df1bdc82f?w=800&auto=format&fit=crop&q=60',
-    'https://images.unsplash.com/photo-1551028150-64b9f398f678?w=800&auto=format&fit=crop&q=60'
+    'https://cdn.pixabay.com/photo/2021/01/29/14/41/meat-5961273_1280.jpg',
+    'https://cdn.pixabay.com/photo/2014/11/05/15/57/salmon-518032_1280.jpg'
   ],
+  apiEnabled: false,
+  apiUrl: '',
   colorsMap: {
     primaryColor: '24306E',
     secondaryColor: '001756',
@@ -156,6 +158,7 @@ const DEFAULT_STATE = {
   productos: [
     {
       id: 1,
+      areaId: 'carniceria',
       tag: 'OFERTA',
       nombre: 'Bistec de Primera',
       descripcion: 'Corte premium seleccionado\nIdeal para parrilla',
@@ -165,6 +168,7 @@ const DEFAULT_STATE = {
     },
     {
       id: 2,
+      areaId: 'carniceria',
       tag: 'PREMIUM',
       nombre: 'Lomo Fino Premium',
       descripcion: 'El mejor corte de la casa\nSuave y jugoso',
@@ -174,6 +178,7 @@ const DEFAULT_STATE = {
     },
     {
       id: 3,
+      areaId: 'carniceria',
       tag: 'NUEVO',
       nombre: 'Chuleta de Cerdo Ahumada',
       descripcion: 'Ahumada artesanalmente\nSabor inigualable',
@@ -183,6 +188,7 @@ const DEFAULT_STATE = {
     },
     {
       id: 4,
+      areaId: 'carniceria',
       tag: 'ESPECIAL',
       nombre: 'Pechuga Rellena',
       descripcion: 'Rellena con queso y jamón\nLista para hornear',
@@ -192,6 +198,7 @@ const DEFAULT_STATE = {
     },
     {
       id: 5,
+      areaId: 'carniceria',
       tag: 'BBQ',
       nombre: 'Costillas BBQ',
       descripcion: 'Marinadas 24 horas\ncon salsa artesanal',
@@ -201,6 +208,7 @@ const DEFAULT_STATE = {
     },
     {
       id: 6,
+      areaId: 'carniceria',
       tag: 'PROMO',
       nombre: 'Filete de Cerdo',
       descripcion: 'Corte fino premium\nsin grasa, listo para cocinar',
@@ -211,7 +219,11 @@ const DEFAULT_STATE = {
   ],
   storeLogo: '',
   ticketIdCards: {},
-  publicidadSecciones: []
+  publicidadSecciones: [],
+  publicidadConfig: {
+    tiempoSegundos: 5,
+    transicionTipo: 'fade' // fade, slide, none
+  }
 };
 
 // Cargar estado desde disco o usar defaults
@@ -234,12 +246,23 @@ function loadState() {
 function saveState() {
   try {
     const toSave = {
+      areas: storeState.areas.map(a => ({ 
+        id: a.id, 
+        nombre: a.nombre, 
+        currentTicket: 0, 
+        lastTicket: 0,
+        kioskEnabled: a.kioskEnabled !== undefined ? a.kioskEnabled : true,
+        apiEnabled: a.apiEnabled !== undefined ? a.apiEnabled : false,
+        apiUrl: a.apiUrl !== undefined ? a.apiUrl : '',
+        ledColorPrimary: a.ledColorPrimary || '0xFFD32F2F',
+        ledColorSecondary: a.ledColorSecondary || '0xFFFFD600'
+      })),
       productos: storeState.productos,
       storeLogo: storeState.storeLogo,
       colorsMap: storeState.colorsMap,
       promoImages: storeState.promoImages,
       publicidadSecciones: storeState.publicidadSecciones,
-      // NO persistimos currentTicket/lastTicket (se reinician al abrir)
+      publicidadConfig: storeState.publicidadConfig,
       // NI ticketIdCards (son temporales por jornada)
     };
     fs.writeFileSync(STATE_FILE, JSON.stringify(toSave, null, 2), 'utf8');
@@ -250,14 +273,34 @@ function saveState() {
 
 // Inicializar estado
 const loadedState = loadState();
+const loadedAreas = (loadedState.areas || DEFAULT_STATE.areas).map(a => ({
+  id: a.id,
+  nombre: a.nombre,
+  currentTicket: a.currentTicket || 0,
+  lastTicket: a.lastTicket || 0,
+  kioskEnabled: a.kioskEnabled !== undefined ? a.kioskEnabled : true,
+  apiEnabled: a.apiEnabled !== undefined ? a.apiEnabled : false,
+  apiUrl: a.apiUrl !== undefined ? a.apiUrl : '',
+  ledColorPrimary: a.ledColorPrimary || '0xFFD32F2F',
+  ledColorSecondary: a.ledColorSecondary || '0xFFFFD600'
+}));
+
+const loadedProductos = loadedState.productos || DEFAULT_STATE.productos;
+const firstAreaId = loadedAreas.length > 0 ? loadedAreas[0].id : 'carniceria';
+loadedProductos.forEach(p => {
+  if (!p.areaId) {
+    p.areaId = firstAreaId;
+  }
+});
+
 const storeState = {
-  currentTicket: 0,
-  lastTicket: 0,
+  areas: loadedAreas,
   kioskEnabled: true,
   promoImages: loadedState.promoImages || DEFAULT_STATE.promoImages,
   colorsMap: loadedState.colorsMap || DEFAULT_STATE.colorsMap,
-  productos: loadedState.productos || DEFAULT_STATE.productos,
+  productos: loadedProductos,
   publicidadSecciones: loadedState.publicidadSecciones || DEFAULT_STATE.publicidadSecciones,
+  publicidadConfig: loadedState.publicidadConfig || DEFAULT_STATE.publicidadConfig || { tiempoSegundos: 5, transicionTipo: 'fade' },
   storeLogo: loadedState.storeLogo || '',
   ticketIdCards: new Map(),
   connectedClients: new Set()
@@ -302,13 +345,13 @@ function sendFullState(client) {
   client.send(JSON.stringify({
     type: 'FULL_STATE',
     data: {
-      currentTicket: storeState.currentTicket,
-      lastTicket: storeState.lastTicket,
+      areas: storeState.areas,
       kioskEnabled: storeState.kioskEnabled,
       promoImages: storeState.promoImages,
       colorsMap: storeState.colorsMap,
       productos: storeState.productos,
       publicidadSecciones: storeState.publicidadSecciones,
+      publicidadConfig: storeState.publicidadConfig,
       storeLogo: storeState.storeLogo,
       ticketIdCards: ticketIdCardsObj
     }
@@ -338,11 +381,12 @@ app.put('/api/productos/update/:id', upload.single('imagen'), (req, res) => {
     }
     
     // Actualizar campos de texto si se envían
-    const { tag, nombre, descripcion, precio } = req.body;
+    const { tag, nombre, descripcion, precio, areaId } = req.body;
     if (tag !== undefined) storeState.productos[productoIndex].tag = tag;
     if (nombre !== undefined) storeState.productos[productoIndex].nombre = nombre;
     if (descripcion !== undefined) storeState.productos[productoIndex].descripcion = descripcion;
     if (precio !== undefined) storeState.productos[productoIndex].precio = precio;
+    if (areaId !== undefined) storeState.productos[productoIndex].areaId = areaId;
     
     // Actualizar imagen si se subió una nueva
     if (req.file) {
@@ -462,8 +506,7 @@ app.get('/status', (req, res) => {
     status: 'online',
     connectedClients: storeState.connectedClients.size,
     storeState: {
-      currentTicket: storeState.currentTicket,
-      lastTicket: storeState.lastTicket,
+      areas: storeState.areas,
       kioskEnabled: storeState.kioskEnabled,
       productosCount: storeState.productos.length,
       hasLogo: !!storeState.storeLogo
@@ -643,82 +686,167 @@ wss.on('connection', (ws) => {
       console.log('Mensaje recibido:', data.type);
       
       switch (data.type) {
-        case 'ISSUE_NEW_TICKET':
-          // ✅ COLA CIRCULAR: Si pasa de 99, se reinicia a 1
-          storeState.lastTicket += 1;
-          if (storeState.lastTicket > 99) {
-            storeState.lastTicket = 1;
-          }
-          broadcast({
-            type: 'TICKET_ISSUED',
-            data: { lastTicket: storeState.lastTicket }
-          });
-          break;
-          
-        case 'CALL_NEXT_TICKET':
-          // ✅ COLA CIRCULAR: Se puede avanzar si el turno actual no ha alcanzado al último emitido
-          if (storeState.currentTicket !== storeState.lastTicket) {
-            storeState.currentTicket += 1;
-            if (storeState.currentTicket > 99) {
-              storeState.currentTicket = 1;
-            }
+        case 'ISSUE_NEW_TICKET': {
+          const areaId = data.data?.areaId || 'carniceria';
+          const area = storeState.areas.find(a => a.id === areaId);
+          if (area) {
+            area.lastTicket += 1;
+            if (area.lastTicket > 99) area.lastTicket = 1;
             broadcast({
-              type: 'TICKET_CALLED',
-              data: { currentTicket: storeState.currentTicket }
+              type: 'TICKET_ISSUED',
+              data: { areaId: area.id, lastTicket: area.lastTicket }
             });
           }
           break;
+        }
           
-        case 'SET_CURRENT_TICKET':
-          let targetTicket = data.data.newTicketNumber;
-          if (targetTicket > 99) {
-            targetTicket = 1;
+        case 'CALL_NEXT_TICKET': {
+          const areaId = data.data?.areaId || 'carniceria';
+          const area = storeState.areas.find(a => a.id === areaId);
+          if (area && area.currentTicket !== area.lastTicket) {
+            area.currentTicket += 1;
+            if (area.currentTicket > 99) area.currentTicket = 1;
+            broadcast({
+              type: 'TICKET_CALLED',
+              data: { areaId: area.id, currentTicket: area.currentTicket }
+            });
           }
-          storeState.currentTicket = targetTicket;
+          break;
+        }
           
-          // Sincronizar el último ticket si el carnicero fuerza un salto de rango
-          if (storeState.currentTicket > storeState.lastTicket && storeState.lastTicket !== 0) {
-            storeState.lastTicket = storeState.currentTicket;
-          }
-          
-          broadcast({
-            type: 'TICKET_UPDATED',
-            data: { 
-              currentTicket: storeState.currentTicket,
-              lastTicket: storeState.lastTicket 
+        case 'SET_CURRENT_TICKET': {
+          const areaId = data.data?.areaId || 'carniceria';
+          const area = storeState.areas.find(a => a.id === areaId);
+          if (area) {
+            let targetTicket = data.data.newTicketNumber;
+            if (targetTicket > 99) targetTicket = 1;
+            area.currentTicket = targetTicket;
+            
+            if (area.currentTicket > area.lastTicket && area.lastTicket !== 0) {
+              area.lastTicket = area.currentTicket;
             }
-          });
+            
+            broadcast({
+              type: 'TICKET_UPDATED',
+              data: { 
+                areaId: area.id,
+                currentTicket: area.currentTicket,
+                lastTicket: area.lastTicket 
+              }
+            });
+          }
           break;
-          
-        case 'SET_KIOSK_ENABLED':
-          storeState.kioskEnabled = data.data.enabled;
-          broadcast({
-            type: 'KIOSK_STATUS_CHANGED',
-            data: { kioskEnabled: storeState.kioskEnabled }
-          });
-          break;
-          
-        case 'UPDATE_PROMO_IMAGES':
-          storeState.promoImages = data.data.newUrls;
-          broadcast({
-            type: 'PROMO_IMAGES_UPDATED',
-            data: { promoImages: storeState.promoImages }
-          });
-          break;
-          
-        case 'RESET_QUEUE':
-          storeState.currentTicket = 0;
-          storeState.lastTicket = 0;
+        }
+
+        case 'RESET_QUEUE': {
+          const areaId = data.data?.areaId;
+          if (areaId) {
+            const area = storeState.areas.find(a => a.id === areaId);
+            if (area) {
+              area.currentTicket = 0;
+              area.lastTicket = 0;
+            }
+          } else {
+            // Reiniciar todas si no se especifica
+            storeState.areas.forEach(a => {
+              a.currentTicket = 0;
+              a.lastTicket = 0;
+            });
+          }
           broadcast({
             type: 'QUEUE_RESET',
-            data: { 
-              currentTicket: storeState.currentTicket,
-              lastTicket: storeState.lastTicket 
-            }
+            data: { areas: storeState.areas }
           });
           break;
+        }
+
+        case 'ADD_AREA': {
+          const newArea = data.data?.area;
+          if (newArea && !storeState.areas.some(a => a.id === newArea.id)) {
+            newArea.currentTicket = 0;
+            newArea.lastTicket = 0;
+            newArea.kioskEnabled = newArea.kioskEnabled !== undefined ? newArea.kioskEnabled : true;
+            newArea.apiEnabled = newArea.apiEnabled !== undefined ? newArea.apiEnabled : false;
+            newArea.apiUrl = newArea.apiUrl !== undefined ? newArea.apiUrl : '';
+            storeState.areas.push(newArea);
+            
+            // Generar automáticamente los 6 productos de vitrina para esta nueva área
+            const baseId = storeState.productos.length > 0 ? Math.max(...storeState.productos.map(p => p.id)) + 1 : 1;
+            const carruseles = ['A', 'A', 'A', 'B', 'B', 'B'];
+            const tags = ['OFERTA', 'PREMIUM', 'NUEVO', 'ESPECIAL', 'BBQ', 'PROMO'];
+            const nombres = [
+              'Bistec de Primera', 
+              'Lomo Fino Premium', 
+              'Chuleta de Cerdo', 
+              'Pechuga Rellena', 
+              'Costillas BBQ', 
+              'Filete de Cerdo'
+            ];
+            const precios = ['$4.50', '$8.20', '$3.80', '$5.50', '$7.90', '$9.10'];
+            
+            for (let i = 0; i < 6; i++) {
+              storeState.productos.push({
+                id: baseId + i,
+                areaId: newArea.id,
+                tag: tags[i],
+                nombre: `${nombres[i]} (${newArea.nombre})`,
+                descripcion: `Descripción del producto ${nombres[i]}`,
+                precio: precios[i],
+                imagenUrl: '',
+                carrusel: carruseles[i]
+              });
+            }
+            
+            saveState();
+            broadcast({ type: 'AREAS_UPDATED', data: { areas: storeState.areas } });
+            broadcast({ type: 'PRODUCTOS_UPDATED', data: { productos: storeState.productos } });
+          }
+          break;
+        }
+
+        case 'UPDATE_AREA': {
+          const updatedArea = data.data?.area;
+          if (updatedArea) {
+            const index = storeState.areas.findIndex(a => a.id === updatedArea.id);
+            if (index !== -1) {
+              if (updatedArea.nombre !== undefined) storeState.areas[index].nombre = updatedArea.nombre;
+              if (updatedArea.ledColorPrimary !== undefined) storeState.areas[index].ledColorPrimary = updatedArea.ledColorPrimary;
+              if (updatedArea.ledColorSecondary !== undefined) storeState.areas[index].ledColorSecondary = updatedArea.ledColorSecondary;
+              saveState();
+              broadcast({ type: 'AREAS_UPDATED', data: { areas: storeState.areas } });
+            }
+          }
+          break;
+        }
+
+        case 'DELETE_AREA': {
+          const areaId = data.data?.areaId;
+          if (areaId && storeState.areas.length > 1) {
+            storeState.areas = storeState.areas.filter(a => a.id !== areaId);
+            storeState.productos = storeState.productos.filter(p => p.areaId !== areaId);
+            saveState();
+            broadcast({ type: 'AREAS_UPDATED', data: { areas: storeState.areas } });
+            broadcast({ type: 'PRODUCTOS_UPDATED', data: { productos: storeState.productos } });
+          }
+          break;
+        }
           
-        case 'UPDATE_COLORS':
+        case 'SET_KIOSK_ENABLED': {
+          const areaId = data.data?.areaId;
+          const enabled = data.data?.enabled;
+          const area = storeState.areas.find(a => a.id === areaId);
+          if (area) {
+            area.kioskEnabled = enabled;
+            saveState();
+            broadcast({
+              type: 'AREAS_UPDATED',
+              data: { areas: storeState.areas }
+            });
+          }
+          break;
+        }
+          
+        case 'UPDATE_PROMO_IMAGES':
           storeState.colorsMap = data.data.colorsMap;
           broadcast({
             type: 'COLORS_UPDATED',
@@ -743,6 +871,29 @@ wss.on('connection', (ws) => {
             data: { publicidadSecciones: storeState.publicidadSecciones }
           });
           break;
+
+        case 'UPDATE_PUBLICIDAD_CONFIG':
+          storeState.publicidadConfig = data.publicidadConfig;
+          saveState();
+          broadcastState();
+          break;
+
+        case 'UPDATE_API_CONFIG': {
+          const areaId = data.data?.areaId;
+          const apiEnabled = data.data?.apiEnabled;
+          const apiUrl = data.data?.apiUrl;
+          const area = storeState.areas.find(a => a.id === areaId);
+          if (area) {
+            area.apiEnabled = apiEnabled;
+            area.apiUrl = apiUrl;
+            saveState();
+            broadcast({
+              type: 'AREAS_UPDATED',
+              data: { areas: storeState.areas }
+            });
+          }
+          break;
+        }
           
         case 'PING':
           ws.send(JSON.stringify({ type: 'PONG' }));
@@ -776,8 +927,10 @@ server.listen(PORT, () => {
   console.log(`IP local para dispositivos: ${localIP}:${PORT}`);
   console.log('=========================================');
   console.log('Estado inicial:');
-  console.log(`- Turno actual: ${storeState.currentTicket}`);
-  console.log(`- Último turno: ${storeState.lastTicket}`);
+  console.log(`- Áreas configuradas: ${storeState.areas.length}`);
+  storeState.areas.forEach(a => {
+    console.log(`  * [${a.id}] ${a.nombre}: Turno ${a.currentTicket}/${a.lastTicket}`);
+  });
   console.log(`- Kiosco habilitado: ${storeState.kioskEnabled}`);
   console.log(`- Productos en vitrina: ${storeState.productos.length}`);
   console.log(`- Logo configurado: ${storeState.storeLogo ? 'Sí' : 'No'}`);

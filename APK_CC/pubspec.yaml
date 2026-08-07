@@ -1,5 +1,5 @@
-name: gestor_de_turnos
-description: "Gestor de turnos - Sistema de gestión de turnos para carnicerías"
+name: turnero
+description: "Turnero - Gestor de turnos multiplataforma"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -42,6 +42,7 @@ dependencies:
   file_picker: ^8.1.7
   http: ^1.2.2
   flutter_tts: ^4.2.0
+  flutter_colorpicker: ^1.1.0
 
 dev_dependencies:
   flutter_test:

@@ -3,6 +3,7 @@
 /// de la Pantalla LED (Visor de TV).
 class ProductoCarrusel {
   final int id;
+  final String areaId;
   final String tag;
   final String nombre;
   final String descripcion;
@@ -12,6 +13,7 @@ class ProductoCarrusel {
 
   const ProductoCarrusel({
     required this.id,
+    required this.areaId,
     required this.tag,
     required this.nombre,
     required this.descripcion,
@@ -24,6 +26,7 @@ class ProductoCarrusel {
   factory ProductoCarrusel.fromJson(Map<String, dynamic> json) {
     return ProductoCarrusel(
       id: json['id'] as int,
+      areaId: json['areaId'] as String? ?? '',
       tag: json['tag'] as String? ?? '',
       nombre: json['nombre'] as String? ?? '',
       descripcion: json['descripcion'] as String? ?? '',
@@ -37,6 +40,7 @@ class ProductoCarrusel {
   Map<String, dynamic> toJson() {
     return {
       'id': id,
+      'areaId': areaId,
       'tag': tag,
       'nombre': nombre,
       'descripcion': descripcion,
@@ -49,6 +53,7 @@ class ProductoCarrusel {
   /// Crea una copia del producto con campos opcionales modificados.
   ProductoCarrusel copyWith({
     int? id,
+    String? areaId,
     String? tag,
     String? nombre,
     String? descripcion,
@@ -58,6 +63,7 @@ class ProductoCarrusel {
   }) {
     return ProductoCarrusel(
       id: id ?? this.id,
+      areaId: areaId ?? this.areaId,
       tag: tag ?? this.tag,
       nombre: nombre ?? this.nombre,
       descripcion: descripcion ?? this.descripcion,

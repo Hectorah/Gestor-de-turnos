@@ -6,14 +6,18 @@ import 'package:image_picker/image_picker.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../../core/models/producto_carrusel.dart';
 import '../../../core/services/vitrina_controller.dart';
+import '../../../core/services/queue_manager.dart';
 import '../../../theme/app_colors.dart';
+import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 
 /// Widget independiente para la gestión de la Vitrina Digital.
-/// Permite editar los 6 productos del carrusel y el logo de la tienda.
+/// Permite editar los productos del carrusel filtrados por área.
 /// Cada producto muestra un formulario con campos de texto y un selector de imagen.
 /// Al guardar, envía un MultipartRequest a la API REST del servidor Node.js.
 class VitrinaFormWidget extends StatefulWidget {
-  const VitrinaFormWidget({super.key});
+  final QueueManager queueManager;
+
+  const VitrinaFormWidget({super.key, required this.queueManager});
 
   @override
   State<VitrinaFormWidget> createState() => _VitrinaFormWidgetState();
@@ -22,6 +26,9 @@ class VitrinaFormWidget extends StatefulWidget {
 class _VitrinaFormWidgetState extends State<VitrinaFormWidget> {
   final ImagePicker _picker = ImagePicker();
   final VitrinaController _controller = VitrinaController.instance;
+
+  // Área seleccionada actualmente para filtrar la vitrina
+  String _selectedAreaId = '';
 
   // Mapa de archivos de imagen seleccionados (por id de producto)
   final Map<int, XFile?> _selectedImages = {};
@@ -41,6 +48,11 @@ class _VitrinaFormWidgetState extends State<VitrinaFormWidget> {
   @override
   void initState() {
     super.initState();
+    // Inicializar área seleccionada con la primera área disponible
+    final areas = widget.queueManager.areasNotifier.value;
+    if (areas.isNotEmpty) {
+      _selectedAreaId = areas.first['id'] as String;
+    }
     // Escuchar cambios en la lista de productos para inicializar controladores
     _controller.productosNotifier.addListener(_initControllers);
     _initControllers();
@@ -249,14 +261,82 @@ class _VitrinaFormWidgetState extends State<VitrinaFormWidget> {
           );
         }
 
-        final productosA = productos.where((p) => p.carrusel == 'A').toList();
-        final productosB = productos.where((p) => p.carrusel == 'B').toList();
+        final productosDelArea = productos
+            .where((p) => p.areaId == _selectedAreaId)
+            .toList();
+        final productosA = productosDelArea.where((p) => p.carrusel == 'A').toList();
+        final productosB = productosDelArea.where((p) => p.carrusel == 'B').toList();
 
         return SingleChildScrollView(
           padding: const EdgeInsets.all(16.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // ═══════════════════════════════════════
+              // SELECTOR DE ÁREA
+              // ═══════════════════════════════════════
+              ValueListenableBuilder<List<dynamic>>(
+                valueListenable: widget.queueManager.areasNotifier,
+                builder: (context, areas, _) {
+                  if (areas.isEmpty) return const SizedBox.shrink();
+                  // Asegurarse de que el área seleccionada existe
+                  final areaIds = areas.map((a) => a['id'] as String).toList();
+                  final currentAreaId = areaIds.contains(_selectedAreaId)
+                      ? _selectedAreaId
+                      : areaIds.first;
+                  return Card(
+                    elevation: 2,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.store_rounded, color: Color(0xFF0046AD), size: 20),
+                          const SizedBox(width: 10),
+                          const Text(
+                            'Área de la vitrina:',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              value: currentAreaId,
+                              decoration: const InputDecoration(
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                              ),
+                              items: areas.map<DropdownMenuItem<String>>((area) {
+                                return DropdownMenuItem<String>(
+                                  value: area['id'] as String,
+                                  child: Text(area['nombre'] as String? ?? area['id'] as String),
+                                );
+                              }).toList(),
+                              onChanged: (newAreaId) {
+                                if (newAreaId != null) {
+                                  setState(() {
+                                    _selectedAreaId = newAreaId;
+                                  });
+                                }
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 16),
+
+              // ═══════════════════════════════════════
+              // SECCIÓN: COLORES DEL VISOR LED TV
+              // ═══════════════════════════════════════
+              _buildLedColorsSection(context),
+              const SizedBox(height: 20),
+
               // ═══════════════════════════════════════
               // SECCIÓN: LOGO DE LA TIENDA
               // ═══════════════════════════════════════
@@ -289,6 +369,216 @@ class _VitrinaFormWidgetState extends State<VitrinaFormWidget> {
               ...productosB.map((p) => _buildProductCard(context, p)),
               const SizedBox(height: 30),
             ],
+          ),
+        );
+      },
+    );
+  }
+
+  /// Muestra el diálogo del selector de color y llama al callback con el color elegido.
+  void _showColorPicker(BuildContext context, Color initialColor, String title, void Function(Color) onColorSelected) {
+    Color pickerColor = initialColor;
+    final hexController = TextEditingController(text: colorToHex(initialColor, includeHashSign: true));
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            const Icon(Icons.palette_rounded, color: Color(0xFF0046AD)),
+            const SizedBox(width: 8),
+            Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Color Picker visual
+              ColorPicker(
+                pickerColor: pickerColor,
+                onColorChanged: (c) {
+                  pickerColor = c;
+                  hexController.text = colorToHex(c, includeHashSign: true);
+                },
+                enableAlpha: false,
+                labelTypes: const [],
+              ),
+              const SizedBox(height: 12),
+              // Campo de texto HEX
+              TextField(
+                controller: hexController,
+                decoration: const InputDecoration(
+                  labelText: 'Código HEX',
+                  hintText: '#FF0000',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.tag),
+                  isDense: true,
+                ),
+                onSubmitted: (val) {
+                  try {
+                    final hex = val.replaceAll('#', '');
+                    final parsed = Color(int.parse('FF$hex', radix: 16));
+                    pickerColor = parsed;
+                    hexController.text = colorToHex(parsed, includeHashSign: true);
+                  } catch (_) {}
+                },
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0046AD), foregroundColor: Colors.white),
+            onPressed: () {
+              onColorSelected(pickerColor);
+              Navigator.pop(ctx);
+            },
+            child: const Text('Aplicar'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Construye la sección de colores del Visor LED TV para el área seleccionada.
+  Widget _buildLedColorsSection(BuildContext context) {
+    return ValueListenableBuilder<List<dynamic>>(
+      valueListenable: widget.queueManager.areasNotifier,
+      builder: (context, areas, _) {
+        final areaData = areas.firstWhere(
+          (a) => a['id'] == _selectedAreaId,
+          orElse: () => <String, dynamic>{},
+        );
+        if (areaData.isEmpty) return const SizedBox.shrink();
+
+        // Parsear los colores guardados (formato 0xFFRRGGBB)
+        Color parsedPrimary;
+        Color parsedSecondary;
+        try {
+          final pStr = (areaData['ledColorPrimary'] as String? ?? '0xFFD32F2F').replaceFirst('0x', '');
+          parsedPrimary = Color(int.parse(pStr, radix: 16));
+        } catch (_) { parsedPrimary = const Color(0xFFD32F2F); }
+        try {
+          final sStr = (areaData['ledColorSecondary'] as String? ?? '0xFFFFD600').replaceFirst('0x', '');
+          parsedSecondary = Color(int.parse(sStr, radix: 16));
+        } catch (_) { parsedSecondary = const Color(0xFFFFD600); }
+
+        return Card(
+          elevation: 2,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Header
+                const Row(
+                  children: [
+                    Icon(Icons.tv_rounded, color: Color(0xFF0046AD), size: 20),
+                    SizedBox(width: 8),
+                    Text(
+                      'COLORES DEL VISOR LED TV',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Personaliza los colores de la pantalla de televisión para esta área.',
+                  style: TextStyle(color: Colors.grey, fontSize: 12),
+                ),
+                const SizedBox(height: 16),
+
+                // Botones de selección de color
+                Row(
+                  children: [
+                    // Color Primario
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Color Primario', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                          const Text('Bordes, luces, divisores', style: TextStyle(fontSize: 10, color: Colors.grey)),
+                          const SizedBox(height: 8),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () {
+                              _showColorPicker(context, parsedPrimary, 'Color Primario', (newColor) {
+                                final hex = '0xFF${newColor.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
+                                final secondary = '0xFF${parsedSecondary.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
+                                widget.queueManager.updateAreaColors(_selectedAreaId, hex, secondary);
+                              });
+                            },
+                            child: Container(
+                              height: 56,
+                              decoration: BoxDecoration(
+                                color: parsedPrimary,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: Colors.black12),
+                                boxShadow: [BoxShadow(color: parsedPrimary.withValues(alpha: 0.5), blurRadius: 8, offset: const Offset(0, 3))],
+                              ),
+                              child: const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.colorize_rounded, color: Colors.white, size: 18),
+                                  SizedBox(width: 6),
+                                  Text('Cambiar', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+
+                    // Color Secundario
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Color Secundario', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                          const Text('Títulos y etiquetas', style: TextStyle(fontSize: 10, color: Colors.grey)),
+                          const SizedBox(height: 8),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () {
+                              _showColorPicker(context, parsedSecondary, 'Color Secundario', (newColor) {
+                                final primary = '0xFF${parsedPrimary.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
+                                final hex = '0xFF${newColor.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
+                                widget.queueManager.updateAreaColors(_selectedAreaId, primary, hex);
+                              });
+                            },
+                            child: Container(
+                              height: 56,
+                              decoration: BoxDecoration(
+                                color: parsedSecondary,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: Colors.black12),
+                                boxShadow: [BoxShadow(color: parsedSecondary.withValues(alpha: 0.5), blurRadius: 8, offset: const Offset(0, 3))],
+                              ),
+                              child: const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.colorize_rounded, color: Colors.black54, size: 18),
+                                  SizedBox(width: 6),
+                                  Text('Cambiar', style: TextStyle(color: Colors.black54, fontWeight: FontWeight.bold, fontSize: 12)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         );
       },

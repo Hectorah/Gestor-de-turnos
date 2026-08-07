@@ -235,18 +235,21 @@ class WebSocketService {
           break;
 
         case 'TICKET_ISSUED':
-          _queueManager?.lastTicketNotifier.value = messageData['lastTicket'];
-          break;
-
         case 'TICKET_CALLED':
-          _queueManager?.currentTicketNotifier.value =
-              messageData['currentTicket'];
-          break;
-
         case 'TICKET_UPDATED':
-          _queueManager?.currentTicketNotifier.value =
-              messageData['currentTicket'];
-          _queueManager?.lastTicketNotifier.value = messageData['lastTicket'];
+          final areaId = messageData['areaId'];
+          final currentTicket = messageData['currentTicket'];
+          final lastTicket = messageData['lastTicket'];
+          
+          if (areaId != null && _queueManager != null) {
+            final newAreas = List<dynamic>.from(_queueManager!.areasNotifier.value);
+            final index = newAreas.indexWhere((a) => a['id'] == areaId);
+            if (index != -1) {
+              if (currentTicket != null) newAreas[index]['currentTicket'] = currentTicket;
+              if (lastTicket != null) newAreas[index]['lastTicket'] = lastTicket;
+              _queueManager!.areasNotifier.value = newAreas;
+            }
+          }
           break;
 
         case 'KIOSK_STATUS_CHANGED':
@@ -266,10 +269,17 @@ class WebSocketService {
           );
           break;
 
+        case 'PUBLICIDAD_CONFIG_UPDATED':
+          _queueManager?.publicidadConfigNotifier.value = Map<String, dynamic>.from(
+            messageData['publicidadConfig'],
+          );
+          break;
+
         case 'QUEUE_RESET':
-          _queueManager?.currentTicketNotifier.value =
-              messageData['currentTicket'];
-          _queueManager?.lastTicketNotifier.value = messageData['lastTicket'];
+        case 'AREAS_UPDATED':
+          if (messageData['areas'] != null) {
+            _queueManager?.areasNotifier.value = List<dynamic>.from(messageData['areas']);
+          }
           break;
 
         case 'COLORS_UPDATED':
@@ -317,9 +327,13 @@ class WebSocketService {
     if (_queueManager == null) return;
 
     // Sincronizar estado local con el servidor
-    _queueManager?.currentTicketNotifier.value = data['currentTicket'] ?? 0;
-    _queueManager?.lastTicketNotifier.value = data['lastTicket'] ?? 0;
+    if (data['areas'] != null) {
+      _queueManager?.areasNotifier.value = List<dynamic>.from(data['areas']);
+    }
+    
     _queueManager?.isKioskEnabledNotifier.value = data['kioskEnabled'] ?? true;
+    _queueManager?.apiEnabledNotifier.value = data['apiEnabled'] ?? false;
+    _queueManager?.apiUrlNotifier.value = data['apiUrl'] ?? '';
 
     if (data['promoImages'] != null) {
       _queueManager?.promoImagesNotifier.value = List<String>.from(
@@ -330,6 +344,12 @@ class WebSocketService {
     if (data['publicidadSecciones'] != null) {
       _queueManager?.publicidadSeccionesNotifier.value = List<dynamic>.from(
         data['publicidadSecciones'],
+      );
+    }
+
+    if (data['publicidadConfig'] != null) {
+      _queueManager?.publicidadConfigNotifier.value = Map<String, dynamic>.from(
+        data['publicidadConfig'],
       );
     }
 
@@ -423,25 +443,37 @@ class WebSocketService {
 
   /// Métodos de negocio para enviar eventos al servidor
 
-  void issueNewTicket() {
-    sendMessage({'type': 'ISSUE_NEW_TICKET'});
-  }
-
-  void callNextTicket() {
-    sendMessage({'type': 'CALL_NEXT_TICKET'});
-  }
-
-  void setCurrentTicket(int newTicketNumber) {
+  void issueNewTicket(String areaId) {
     sendMessage({
-      'type': 'SET_CURRENT_TICKET',
-      'data': {'newTicketNumber': newTicketNumber},
+      'type': 'ISSUE_NEW_TICKET',
+      'data': {'areaId': areaId},
     });
   }
 
-  void setKioskEnabled(bool enabled) {
+  void callNextTicket(String areaId) {
+    sendMessage({
+      'type': 'CALL_NEXT_TICKET',
+      'data': {'areaId': areaId},
+    });
+  }
+
+  void setCurrentTicket(String areaId, int newTicketNumber) {
+    sendMessage({
+      'type': 'SET_CURRENT_TICKET',
+      'data': {
+        'areaId': areaId,
+        'newTicketNumber': newTicketNumber
+      },
+    });
+  }
+
+  void setKioskEnabled(String areaId, bool enabled) {
     sendMessage({
       'type': 'SET_KIOSK_ENABLED',
-      'data': {'enabled': enabled},
+      'data': {
+        'areaId': areaId,
+        'enabled': enabled
+      },
     });
   }
 
@@ -459,8 +491,50 @@ class WebSocketService {
     });
   }
 
-  void resetQueue() {
-    sendMessage({'type': 'RESET_QUEUE'});
+  void updatePublicidadConfig(Map<String, dynamic> config) {
+    sendMessage({
+      'type': 'UPDATE_PUBLICIDAD_CONFIG',
+      'data': {'publicidadConfig': config},
+    });
+  }
+
+  void updateApiConfig(String areaId, bool enabled, String url) {
+    sendMessage({
+      'type': 'UPDATE_API_CONFIG',
+      'data': {
+        'areaId': areaId,
+        'apiEnabled': enabled,
+        'apiUrl': url
+      },
+    });
+  }
+
+  void resetQueue([String? areaId]) {
+    sendMessage({
+      'type': 'RESET_QUEUE',
+      'data': areaId != null ? {'areaId': areaId} : null,
+    });
+  }
+
+  void addArea(Map<String, dynamic> area) {
+    sendMessage({
+      'type': 'ADD_AREA',
+      'data': {'area': area},
+    });
+  }
+
+  void updateArea(Map<String, dynamic> area) {
+    sendMessage({
+      'type': 'UPDATE_AREA',
+      'data': {'area': area},
+    });
+  }
+
+  void deleteArea(String areaId) {
+    sendMessage({
+      'type': 'DELETE_AREA',
+      'data': {'areaId': areaId},
+    });
   }
 
   void updateColors(Map<String, String> colorsMap) {
@@ -470,10 +544,14 @@ class WebSocketService {
     });
   }
 
-  void setTicketIdCard(int ticketNumber, String idCard) {
+  void setTicketIdCard(String areaId, int ticketNumber, String idCard) {
     sendMessage({
       'type': 'SET_TICKET_ID_CARD',
-      'data': {'ticketNumber': ticketNumber, 'idCard': idCard},
+      'data': {
+        'areaId': areaId,
+        'ticketNumber': ticketNumber,
+        'idCard': idCard
+      },
     });
   }
 

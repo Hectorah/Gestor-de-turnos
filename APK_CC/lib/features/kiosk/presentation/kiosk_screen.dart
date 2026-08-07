@@ -9,6 +9,8 @@ import '../../../widgets/custom_numeric_keyboard.dart';
 import '../../../widgets/dynamic_store_logo.dart';
 import '../../../widgets/ticket_dialog.dart';
 import '../../role_selection/presentation/role_selection_screen.dart';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
 
 /// Pantalla 1: Registro de Cliente (Kiosco Digital).
 /// Permite al cliente introducir su cédula mediante un teclado táctil personalizado.
@@ -29,6 +31,8 @@ class KioskScreen extends StatefulWidget {
 
 class _KioskScreenState extends State<KioskScreen> {
   String _idNumber = '';
+  String? _selectedAreaId;
+  bool _isValidating = false;
   
   // Para detección de triple tap en el logo
   int _logoTapCount = 0;
@@ -55,7 +59,7 @@ class _KioskScreenState extends State<KioskScreen> {
   }
 
   /// Procesa la confirmación del número de cédula (Mínimo 5 y Máximo 8 dígitos).
-  void _onConfirm() {
+  Future<void> _onConfirm() async {
     if (_idNumber.length < 5 || _idNumber.length > 8) {
       HapticFeedback.vibrate();
       ScaffoldMessenger.of(context).showSnackBar(
@@ -85,25 +89,68 @@ class _KioskScreenState extends State<KioskScreen> {
 
     HapticFeedback.mediumImpact();
 
+    if (_selectedAreaId == null) return;
+    
+    // Si la validación API está activada para esta área, validar primero
+    String customerName = '';
+    
+    // Leer configuración API del área seleccionada
+    final currentArea = widget.queueManager.getArea(_selectedAreaId!);
+    final bool areaApiEnabled = (currentArea?['apiEnabled'] as bool?) ?? false;
+    final String areaApiUrl = (currentArea?['apiUrl'] as String?) ?? '';
+    
+    if (areaApiEnabled && areaApiUrl.isNotEmpty) {
+      setState(() {
+        _isValidating = true;
+      });
+      
+      try {
+        // Timeout corto para no bloquear a los clientes
+        final response = await http.get(Uri.parse('$areaApiUrl$_idNumber'))
+            .timeout(const Duration(seconds: 4));
+            
+        if (response.statusCode == 200) {
+          final data = jsonDecode(response.body);
+          // Intentar extraer el nombre de campos comunes
+          customerName = data['nombre'] ?? data['name'] ?? data['cliente'] ?? data['razon_social'] ?? '';
+        }
+      } catch (e) {
+        debugPrint('Error en validación API: $e');
+      } finally {
+        if (mounted) {
+          setState(() {
+            _isValidating = false;
+          });
+        }
+      }
+    }
+    
     // Emite el nuevo turno de forma circular (de 1 a 99)
-    final int newTicketNumber = widget.queueManager.issueNewTicket();
+    final int newTicketNumber = widget.queueManager.issueNewTicket(_selectedAreaId!);
 
-    // Guarda la cédula asociada al turno
-    widget.queueManager.setTicketIdCard(newTicketNumber, _idNumber);
+    // Guarda la cédula asociada al turno (y el nombre si existe)
+    // Usamos el idCard original y le anexamos el nombre si se encontró
+    final displayIdCard = customerName.isNotEmpty ? '$_idNumber - $customerName' : _idNumber;
+    widget.queueManager.setTicketIdCard(_selectedAreaId!, newTicketNumber, displayIdCard);
 
     // Muestra el diálogo circular del ticket (se auto-cierra tras 3 segundos)
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (BuildContext context) {
-        return TicketDialog(ticketNumber: newTicketNumber, idCard: _idNumber);
-      },
-    ).then((_) {
-      // Al cerrar el diálogo, se limpia el estado local
-      setState(() {
-        _idNumber = '';
+    if (mounted) {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (BuildContext context) {
+          return TicketDialog(ticketNumber: newTicketNumber, idCard: displayIdCard);
+        },
+      ).then((_) {
+        // Al cerrar el diálogo, se limpia el estado local
+        if (mounted) {
+          setState(() {
+            _idNumber = '';
+            _selectedAreaId = null;
+          });
+        }
       });
-    });
+    }
   }
 
   /// Restablece el rol del dispositivo al presionar prolongadamente el encabezado.
@@ -194,6 +241,177 @@ class _KioskScreenState extends State<KioskScreen> {
     super.dispose();
   }
 
+  Widget _buildAreaSelection(List<dynamic> areas, double displayHeight, bool isLandscape) {
+    if (areas.length == 1) {
+      // Si solo hay un área, la seleccionamos automáticamente en el próximo frame
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _selectedAreaId == null) {
+          setState(() {
+            _selectedAreaId = areas.first['id'];
+          });
+        }
+      });
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: context.wp(4.0),
+        vertical: context.hp(3.0),
+      ),
+      child: Column(
+        children: [
+          Text(
+            'Seleccione el Área',
+            style: TextStyle(
+              fontSize: context.isTabletOrTv ? context.sp(3.2) : context.sp(4.8),
+              fontWeight: FontWeight.w900,
+              color: const Color(0xFF111111),
+            ),
+          ),
+          SizedBox(height: context.hp(3.0)),
+          Wrap(
+            spacing: 16,
+            runSpacing: 16,
+            alignment: WrapAlignment.center,
+            children: areas.map((area) {
+              return InkWell(
+                onTap: () {
+                  setState(() {
+                    _selectedAreaId = area['id'];
+                  });
+                },
+                child: Container(
+                  width: isLandscape ? 300 : context.wp(40),
+                  height: 150,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: const [
+                      BoxShadow(color: Colors.black26, blurRadius: 8, offset: Offset(0, 4))
+                    ],
+                  ),
+                  child: Center(
+                    child: Text(
+                      area['nombre'].toString().toUpperCase(),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: context.isTabletOrTv ? context.sp(2.5) : context.sp(3.5),
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildIdInput(double displayHeight, bool isLandscape) {
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: context.wp(4.0),
+        vertical: context.hp(3.0),
+      ),
+      child: Column(
+        children: [
+          // Botón volver si hay más de 1 área
+          if ((widget.queueManager.areasNotifier.value).length > 1)
+            Align(
+              alignment: Alignment.topLeft,
+              child: TextButton.icon(
+                onPressed: () {
+                  setState(() {
+                    _selectedAreaId = null;
+                    _idNumber = '';
+                  });
+                },
+                icon: const Icon(Icons.arrow_back, color: Color(0xFFD32F2F)),
+                label: const Text('Volver a Áreas', style: TextStyle(color: Color(0xFFD32F2F))),
+              ),
+            ),
+          // Título
+          Text(
+            'Ingrese su Cédula',
+            style: TextStyle(
+              fontSize: context.isTabletOrTv ? context.sp(3.2) : context.sp(4.8),
+              fontWeight: FontWeight.w900,
+              color: const Color(0xFF111111),
+            ),
+          ),
+          SizedBox(height: context.hp(2.5)),
+
+          // Campo de ingreso de cédula centrado y compacto (Responsive)
+          Container(
+            constraints: BoxConstraints(
+              maxWidth: isLandscape ? 420 : double.infinity,
+            ),
+            height: displayHeight,
+            padding: EdgeInsets.symmetric(horizontal: context.wp(4.0)),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF7F7F7),
+              borderRadius: BorderRadius.circular(context.sp(1.5)),
+              border: Border.all(color: const Color(0xFFD32F2F), width: 2.5),
+            ),
+            child: Center(
+              child: _isValidating
+                  ? const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        CircularProgressIndicator(color: Color(0xFFD32F2F)),
+                        SizedBox(width: 16),
+                        Text(
+                          'Validando...',
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFFD32F2F),
+                          ),
+                        )
+                      ],
+                    )
+                  : Text(
+                      _idNumber.isEmpty ? '_ _ _ _ _ _ _ _' : _formatIdNumber(_idNumber),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: context.isTabletOrTv ? context.sp(4.2) : context.sp(5.8),
+                        fontWeight: FontWeight.w900,
+                        color: _idNumber.isEmpty ? const Color(0xFFBBBBBB) : const Color(0xFF111111),
+                        letterSpacing: 2.0,
+                      ),
+                    ),
+            ),
+          ),
+          SizedBox(height: context.hp(3.0)),
+
+          // Teclado Numérico
+          CustomNumericKeyboard(
+            onKeyPressed: _onKeyPress,
+            onDeletePressed: _onDelete,
+            onConfirmPressed: _onConfirm,
+          ),
+          SizedBox(height: context.hp(2.5)),
+
+          // Nota de privacidad de pie de página
+          Text(
+            'Sus datos serán utilizados únicamente para la gestión de turnos.\nPrivacidad garantizada.',
+            style: TextStyle(
+              fontSize: context.isTabletOrTv ? context.sp(1.0) : context.sp(1.6),
+              fontWeight: FontWeight.w500,
+              color: const Color(0xFF888888),
+              height: 1.4,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final bool isLandscape =
@@ -221,11 +439,22 @@ class _KioskScreenState extends State<KioskScreen> {
               horizontal: outerPadding,
               vertical: context.hp(2.0),
             ),
-            child: ValueListenableBuilder<bool>(
-              valueListenable: widget.queueManager.isKioskEnabledNotifier,
-              builder: (context, isEnabled, _) {
+            child: ValueListenableBuilder<List<dynamic>>(
+              valueListenable: widget.queueManager.areasNotifier,
+              builder: (context, areas, _) {
+                // Determinar si el kiosco del área seleccionada está activo
+                // Si aún no hay área seleccionada, mostrar el flujo normal
+                bool isEnabled = true;
+                if (_selectedAreaId != null) {
+                  final selectedArea = areas.firstWhere(
+                    (a) => a['id'] == _selectedAreaId,
+                    orElse: () => <String, dynamic>{},
+                  );
+                  isEnabled = (selectedArea['kioskEnabled'] as bool?) ?? true;
+                }
+
                 // ----------------------------------------------------
-                // CASO KIOSCO DESHABILITADO (Cola suspendida)
+                // CASO KIOSCO DESHABILITADO (Cola suspendida para el área)
                 // ----------------------------------------------------
                 if (!isEnabled) {
                   return Column(
@@ -233,8 +462,8 @@ class _KioskScreenState extends State<KioskScreen> {
                     children: [
                       SizedBox(height: context.hp(10)),
                       GestureDetector(
-                        onTap: _handleLogoTap, // Triple tap para salir
-                        onLongPress: _resetDeviceRole, // Long press existente
+                        onTap: _handleLogoTap,
+                        onLongPress: _resetDeviceRole,
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
@@ -332,8 +561,8 @@ class _KioskScreenState extends State<KioskScreen> {
                   children: [
                     // 1. CABECERA: Logos reales y barra integrada en medio
                     GestureDetector(
-                      onTap: _handleLogoTap, // Triple tap para salir
-                      onLongPress: _resetDeviceRole, // Long press existente
+                      onTap: _handleLogoTap,
+                      onLongPress: _resetDeviceRole,
                       behavior: HitTestBehavior.opaque,
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -351,7 +580,7 @@ class _KioskScreenState extends State<KioskScreen> {
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
-                                'GESTOR DE TURNOS — CARNICERÍA',
+                                'TURNERO — GESTOR DE TURNOS MULTIPLATAFORMA',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   color: Colors.white,
@@ -382,90 +611,9 @@ class _KioskScreenState extends State<KioskScreen> {
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(context.sp(2.5)),
                       ),
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: context.wp(4.0),
-                          vertical: context.hp(3.0),
-                        ),
-                        child: Column(
-                          children: [
-                            // Título ("Ingrese su Cédula" más grande y sin el Paso 1 de 1)
-                            Text(
-                              'Ingrese su Cédula',
-                              style: TextStyle(
-                                fontSize: context.isTabletOrTv
-                                    ? context.sp(3.2)
-                                    : context.sp(4.8),
-                                fontWeight: FontWeight.w900,
-                                color: const Color(0xFF111111),
-                              ),
-                            ),
-                            SizedBox(height: context.hp(2.5)),
-
-                            // Campo de ingreso de cédula centrado y compacto (Responsive)
-                            Container(
-                              constraints: BoxConstraints(
-                                maxWidth: isLandscape ? 420 : double.infinity,
-                              ),
-                              height: displayHeight,
-                              padding: EdgeInsets.symmetric(
-                                horizontal: context.wp(4.0),
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF7F7F7),
-                                borderRadius: BorderRadius.circular(
-                                  context.sp(1.5),
-                                ),
-                                border: Border.all(
-                                  color: const Color(0xFFD32F2F),
-                                  width: 2.5,
-                                ),
-                              ),
-                              child: Center(
-                                child: Text(
-                                  _idNumber.isEmpty
-                                      ? '_ _ _ _ _ _ _ _'
-                                      : _formatIdNumber(_idNumber),
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: context.isTabletOrTv
-                                        ? context.sp(4.2)
-                                        : context.sp(5.8),
-                                    fontWeight: FontWeight.w900,
-                                    color: _idNumber.isEmpty
-                                        ? const Color(0xFFBBBBBB)
-                                        : const Color(0xFF111111),
-                                    letterSpacing: 2.0,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            SizedBox(height: context.hp(3.0)),
-
-                            // Teclado Numérico
-                            CustomNumericKeyboard(
-                              onKeyPressed: _onKeyPress,
-                              onDeletePressed: _onDelete,
-                              onConfirmPressed: _onConfirm,
-                            ),
-                            SizedBox(height: context.hp(2.5)),
-
-                            // Nota de privacidad de pie de página
-                            Text(
-                              'Sus datos serán utilizados únicamente para la gestión de turnos.\nPrivacidad garantizada.',
-                              style: TextStyle(
-                                fontSize: context.isTabletOrTv
-                                    ? context.sp(1.0)
-                                    : context.sp(1.6),
-                                fontWeight: FontWeight.w500,
-                                color: const Color(0xFF888888),
-                                height: 1.4,
-                              ),
-                              textAlign: TextAlign.center,
-                            ),
-                          ],
-                        ),
-                      ),
+                      child: _selectedAreaId == null 
+                          ? _buildAreaSelection(areas, displayHeight, isLandscape)
+                          : _buildIdInput(displayHeight, isLandscape),
                     ),
                   ],
                 );

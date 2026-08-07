@@ -177,6 +177,7 @@ class VitrinaController {
       request.fields['nombre'] = producto.nombre;
       request.fields['descripcion'] = producto.descripcion;
       request.fields['precio'] = producto.precio;
+      request.fields['areaId'] = producto.areaId;
 
       // Agregar imagen si se seleccionó una nueva
       if (imagenFile != null) {

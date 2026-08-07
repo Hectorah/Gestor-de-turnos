@@ -42,7 +42,10 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
   bool _audioPreloaded = false;
   bool _ttsEnabled = true; // Text-to-Speech habilitado
   bool _ttsInitialized = false;
-  
+
+  String? _selectedAreaId;
+  int _lastKnownTicket = 0;
+
   // Para detección de triple tap en el logo
   int _logoTapCount = 0;
   Timer? _logoTapTimer;
@@ -95,8 +98,8 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
       }
     });
 
-    // Escucha cambios de turno para animar y reproducir sonido
-    widget.queueManager.currentTicketNotifier.addListener(_handleTicketChange);
+    // Escucha cambios de áreas para animar y reproducir sonido si cambia la propia
+    widget.queueManager.areasNotifier.addListener(_handleAreasChange);
 
     // Precargar audio para web (mejora performance y evita retrasos)
     if (kIsWeb) {
@@ -119,9 +122,7 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
 
   @override
   void dispose() {
-    widget.queueManager.currentTicketNotifier.removeListener(
-      _handleTicketChange,
-    );
+    widget.queueManager.areasNotifier.removeListener(_handleAreasChange);
     _clockTimer.cancel();
     _animationController.dispose();
     _audioPlayer.dispose();
@@ -138,7 +139,7 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
       await _flutterTts.setSpeechRate(0.9); // Velocidad normal
       await _flutterTts.setVolume(1.0); // Volumen máximo
       await _flutterTts.setPitch(1.0); // Tono normal
-      
+
       _ttsInitialized = true;
       debugPrint('TTS inicializado correctamente');
     } catch (e) {
@@ -148,25 +149,35 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
     }
   }
 
-  /// Dispara el sonido y la animación de pulso repetida exactamente 3 veces.
-  void _handleTicketChange() {
-    if (mounted && _audioEnabled) {
-      // 1. Reproducir sonido de campana
-      _playSound().then((_) {
-        // 2. Después de que termine el sonido, decir el número de turno
-        _speakTicketNumber();
-      });
+  /// Verifica si hubo un cambio en el turno del área seleccionada
+  void _handleAreasChange() {
+    if (!mounted || _selectedAreaId == null) return;
 
-      // 3. Reiniciar repeticiones de la animación de escala
-      _animationRepetitions = 0;
-      _playTripleAnimation();
+    final areas = widget.queueManager.areasNotifier.value;
+    final index = areas.indexWhere((a) => a['id'] == _selectedAreaId);
+    if (index != -1) {
+      final int currentTicket = areas[index]['currentTicket'] as int;
+      if (currentTicket != _lastKnownTicket && currentTicket != 0) {
+        _lastKnownTicket = currentTicket;
+        if (_audioEnabled) {
+          // 1. Reproducir sonido de campana
+          _playSound().then((_) {
+            // 2. Después de que termine el sonido, decir el número de turno
+            _speakTicketNumber(currentTicket);
+          });
+
+          // 3. Reiniciar repeticiones de la animación de escala
+          _animationRepetitions = 0;
+          _playTripleAnimation();
+        }
+      }
     }
   }
 
   /// Reproduce el sonido con manejo mejorado para web
   Future<void> _playSound() async {
     if (!_audioEnabled) return;
-    
+
     try {
       if (kIsWeb) {
         // En web: usar setSource si ya está precargado, o precargar y reproducir
@@ -180,7 +191,7 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
       } else {
         // En móvil: método tradicional - reproducir y esperar a que termine
         await _audioPlayer.play(AssetSource('sounds/level-up.mp3'));
-        
+
         // Esperar aproximadamente la duración del sonido (1.5 segundos)
         await Future.delayed(const Duration(milliseconds: 1500));
       }
@@ -201,17 +212,20 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
   }
 
   /// Usa Text-to-Speech para decir el número de turno actual (solo en web)
-  Future<void> _speakTicketNumber() async {
+  Future<void> _speakTicketNumber(int ticketNumber) async {
     if (!_ttsEnabled || !_ttsInitialized) {
-      debugPrint('TTS no habilitado o no inicializado: _ttsEnabled=$_ttsEnabled, _ttsInitialized=$_ttsInitialized');
+      debugPrint(
+        'TTS no habilitado o no inicializado: _ttsEnabled=$_ttsEnabled, _ttsInitialized=$_ttsInitialized',
+      );
       return;
     }
-    
-    final currentTicket = widget.queueManager.currentTicketNotifier.value;
-    final ticketText = _getTicketSpeechText(currentTicket);
-    
-    debugPrint('TTS solicitado para turno: $currentTicket - Texto: "$ticketText"');
-    
+
+    final ticketText = _getTicketSpeechText(ticketNumber);
+
+    debugPrint(
+      'TTS solicitado para turno: $ticketNumber - Texto: "$ticketText"',
+    );
+
     try {
       // Hablar el número de turno
       await _flutterTts.speak(ticketText);
@@ -224,12 +238,12 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
   /// Función para probar el TTS manualmente
   Future<void> _testTts() async {
     debugPrint('=== PRUEBA MANUAL DE TTS ===');
-    
+
     if (!_ttsInitialized) {
       _showTtsTestResult('TTS no inicializado');
       return;
     }
-    
+
     try {
       // Probar con varios números para demostrar la funcionalidad
       await _flutterTts.speak('Prueba de voz. Turno uno.');
@@ -239,14 +253,14 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
       await _flutterTts.speak('Turno veinticinco.');
       await Future.delayed(const Duration(milliseconds: 800));
       await _flutterTts.speak('Turno noventa y nueve.');
-      
+
       _showTtsTestResult('TTS funcionando correctamente');
     } catch (e) {
       debugPrint('Error en prueba TTS: $e');
       _showTtsTestResult('Error en TTS: $e');
     }
   }
-  
+
   /// Muestra resultado de prueba TTS
   void _showTtsTestResult(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -264,9 +278,11 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
   /// Verifica soporte de TTS
   void _checkTtsSupport() {
     debugPrint('Verificando soporte TTS...');
-    
+
     if (kIsWeb) {
-      debugPrint('⚠️ TTS web requiere interacción del usuario en algunos navegadores/TV');
+      debugPrint(
+        '⚠️ TTS web requiere interacción del usuario en algunos navegadores/TV',
+      );
     } else {
       debugPrint('✅ TTS nativo disponible para Android');
     }
@@ -282,38 +298,58 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
     if (number < 0 || number > 99) {
       return number.toString(); // Fallback para números fuera de rango
     }
-    
+
     // Números del 0 al 15 tienen nombres especiales
     const units = [
-      'cero', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve',
-      'diez', 'once', 'doce', 'trece', 'catorce', 'quince'
+      'cero',
+      'uno',
+      'dos',
+      'tres',
+      'cuatro',
+      'cinco',
+      'seis',
+      'siete',
+      'ocho',
+      'nueve',
+      'diez',
+      'once',
+      'doce',
+      'trece',
+      'catorce',
+      'quince',
     ];
-    
+
     // Números especiales del 16 al 19
-    const specialTeens = [
-      'dieciséis', 'diecisiete', 'dieciocho', 'diecinueve'
-    ];
-    
+    const specialTeens = ['dieciséis', 'diecisiete', 'dieciocho', 'diecinueve'];
+
     // Decenas
     const tens = [
-      '', '', 'veinte', 'treinta', 'cuarenta', 'cincuenta', 
-      'sesenta', 'setenta', 'ochenta', 'noventa'
+      '',
+      '',
+      'veinte',
+      'treinta',
+      'cuarenta',
+      'cincuenta',
+      'sesenta',
+      'setenta',
+      'ochenta',
+      'noventa',
     ];
-    
+
     // Números del 0 al 15
     if (number <= 15) {
       return units[number];
     }
-    
+
     // Números del 16 al 19
     if (number <= 19) {
       return specialTeens[number - 16];
     }
-    
+
     // Números del 20 al 99
     final ten = number ~/ 10;
     final unit = number % 10;
-    
+
     if (unit == 0) {
       // Números redondos: veinte, treinta, etc.
       return tens[ten];
@@ -336,7 +372,7 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
   /// Widget para cargar imágenes de logos que funcione en web y móvil
   Widget _buildLogoImage(String assetPath, double size) {
     debugPrint('Cargando logo: $assetPath');
-    
+
     return Image.asset(
       assetPath,
       width: size,
@@ -345,7 +381,7 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
       filterQuality: FilterQuality.high,
       errorBuilder: (context, error, stackTrace) {
         debugPrint('ERROR cargando logo $assetPath: $error');
-        
+
         // Fallback - mostrar iniciales
         return Container(
           width: size,
@@ -392,10 +428,10 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
   void _handleLogoTap() {
     // Cancelar timer anterior si existe
     _logoTapTimer?.cancel();
-    
+
     // Incrementar contador
     _logoTapCount++;
-    
+
     // Mostrar feedback visual
     if (_logoTapCount == 1) {
       // Primer tap - mostrar mensaje
@@ -409,7 +445,7 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
       _resetDeviceRole();
       return;
     }
-    
+
     // Configurar timer para resetear contador después de 1.5 segundos
     _logoTapTimer = Timer(const Duration(milliseconds: 1500), () {
       if (mounted) {
@@ -427,10 +463,7 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
       SnackBar(
         content: Text(
           message,
-          style: const TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-          ),
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
         duration: const Duration(milliseconds: 800),
         backgroundColor: const Color(0xFFD32F2F),
@@ -489,269 +522,421 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
 
   @override
   Widget build(BuildContext context) {
-    final bool isLandscape =
-        MediaQuery.of(context).orientation == Orientation.landscape;
+    return ValueListenableBuilder<List<dynamic>>(
+      valueListenable: widget.queueManager.areasNotifier,
+      builder: (context, areas, _) {
+        final bool isLandscape =
+            MediaQuery.of(context).orientation == Orientation.landscape;
 
-    return Scaffold(
-      backgroundColor: const Color(0xFF080808), // Negro profundo de fondo
-      body: SafeArea(
-        child: Column(
-          children: [
-            // ─── BARRA SUPERIOR (Encabezado con logo dinámico y reloj) ───
-            Container(
-              height: context.isTv ? context.hp(12.0) : context.hp(9.0), // Aumentado
-              padding: EdgeInsets.symmetric(horizontal: context.wp(4.0)),
-              decoration: const BoxDecoration(
-                color: Color(0xFF0E0E0E),
-                border: Border(
-                  bottom: BorderSide(color: Color(0xFFD32F2F), width: 3),
-                ),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  // Logo e Identificación (con logo dinámico del VitrinaController)
-                  GestureDetector(
-                    onTap: _handleLogoTap, // Triple tap para salir
-                    onLongPress: _resetDeviceRole, // Long press existente
-                    child: Row(
-                      children: [
-                        // Logos de Full Pollo y KLK uno al lado del otro
-                        Row(
-                          children: [
-                            // Logo Full Pollo DINÁMICO (se puede cambiar desde vitrina)
-                            Container(
-                              width: context.isTv ? 60.0 : 45.0,
-                              height: context.isTv ? 60.0 : 45.0,
-                              margin: const EdgeInsets.only(right: 8),
-                              decoration: BoxDecoration(
-                                color: Colors.white, // Fondo blanco para mejor contraste
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: Colors.white24,
-                                  width: 1.5,
-                                ),
-                              ),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(7),
-                                child: DynamicStoreLogo(
-                                  height: context.isTv ? 56.0 : 41.0,
-                                  borderRadius: 7.0,
-                                ),
-                              ),
-                            ),
-                            
-                            // Logo KLK
-                            Container(
-                              width: context.isTv ? 60.0 : 45.0,
-                              height: context.isTv ? 60.0 : 45.0,
-                              decoration: BoxDecoration(
-                                color: Colors.white, // Fondo blanco como en la imagen
-                                borderRadius: BorderRadius.circular(8),
-                                // Borde removido como solicitado
-                              ),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(7),
-                                child: _buildLogoImage(
-                                  'assets/logos/logo_klk.png',
-                                  context.isTv ? 56.0 : 41.0, // Tamaño ligeramente menor para padding
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(width: 12),
-                        Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'KLK SISTEMAS',
-                              style: TextStyle(
-                                color: const Color(0xFFD32F2F),
-                                fontSize: context.isTv
-                                    ? context.sp(1.8)  // Aumentado de 1.5 a 1.8
-                                    : context.sp(2.2), // Aumentado de 1.8 a 2.2
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 2.0,
-                              ),
-                            ),
-                            Text(
-                              'Full Pollo',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: context.isTv
-                                    ? context.sp(2.4)  // Aumentado de 2.0 a 2.4
-                                    : context.sp(3.0), // Aumentado de 2.5 a 3.0
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
+        if (_selectedAreaId == null) {
+          return _buildAreaSelection(areas, isLandscape);
+        }
+
+        final areaIndex = areas.indexWhere((a) => a['id'] == _selectedAreaId);
+        if (areaIndex == -1) {
+          return const Center(child: Text('El área ya no existe.'));
+        }
+        final areaData = areas[areaIndex];
+        final currentTicket = areaData['currentTicket'] as int;
+
+        // ─── Colores dinámicos del área (personalizables desde el Panel de Control) ───
+        Color ledPrimary;
+        Color ledSecondary;
+        try {
+          final pStr = (areaData['ledColorPrimary'] as String? ?? '0xFFD32F2F')
+              .replaceFirst('0x', '');
+          ledPrimary = Color(int.parse(pStr, radix: 16));
+        } catch (_) {
+          ledPrimary = const Color(0xFFD32F2F);
+        }
+        try {
+          final sStr =
+              (areaData['ledColorSecondary'] as String? ?? '0xFFFFD600')
+                  .replaceFirst('0x', '');
+          ledSecondary = Color(int.parse(sStr, radix: 16));
+        } catch (_) {
+          ledSecondary = const Color(0xFFFFD600);
+        }
+
+        return Scaffold(
+          backgroundColor: const Color(0xFF080808), // Negro profundo de fondo
+          body: SafeArea(
+            child: Column(
+              children: [
+                // ─── BARRA SUPERIOR (Encabezado con logo dinámico y reloj) ───
+                Container(
+                  height: context.isTv
+                      ? context.hp(12.0)
+                      : context.hp(9.0), // Aumentado
+                  padding: EdgeInsets.symmetric(horizontal: context.wp(4.0)),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0E0E0E),
+                    border: Border(
+                      bottom: BorderSide(color: ledPrimary, width: 3),
                     ),
                   ),
-
-                  // Reloj y Control de Audio
-                  Row(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      // Botón de control de audio
-                      PopupMenuButton<String>(
-                        icon: Icon(
-                          _audioEnabled ? Icons.volume_up : Icons.volume_off,
-                          color: _audioEnabled ? Colors.white : Colors.grey,
-                          size: context.isTv ? 32.0 : 28.0, // Aumentado
-                        ),
-                        tooltip: 'Configuración de audio',
-                        onSelected: (value) {
-                          if (value == 'toggle_audio') {
-                            _toggleAudio();
-                          } else if (value == 'toggle_tts' && kIsWeb) {
-                            setState(() {
-                              _ttsEnabled = !_ttsEnabled;
-                            });
-                          } else if (value == 'test_tts') {
-                            _testTts();
-                          }
-                        },
-                        itemBuilder: (context) => [
-                          PopupMenuItem(
-                            value: 'toggle_audio',
-                            child: Row(
+                      // Logo e Identificación (con logo dinámico del VitrinaController)
+                      GestureDetector(
+                        onTap: _handleLogoTap, // Triple tap para salir
+                        onLongPress: _resetDeviceRole, // Long press existente
+                        child: Row(
+                          children: [
+                            // Logos de Full Pollo y KLK uno al lado del otro
+                            Row(
                               children: [
-                                Icon(
-                                  _audioEnabled ? Icons.volume_off : Icons.volume_up,
-                                  color: _audioEnabled ? Colors.red : Colors.green,
+                                // Logo Full Pollo DINÁMICO (se puede cambiar desde vitrina)
+                                Container(
+                                  width: context.isTv ? 60.0 : 45.0,
+                                  height: context.isTv ? 60.0 : 45.0,
+                                  margin: const EdgeInsets.only(right: 8),
+                                  decoration: BoxDecoration(
+                                    color: Colors
+                                        .white, // Fondo blanco para mejor contraste
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: Colors.white24,
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(7),
+                                    child: DynamicStoreLogo(
+                                      height: context.isTv ? 56.0 : 41.0,
+                                      borderRadius: 7.0,
+                                    ),
+                                  ),
                                 ),
-                                const SizedBox(width: 8),
-                                Text(_audioEnabled ? 'Silenciar sonido' : 'Activar sonido'),
+
+                                // Logo KLK
+                                Container(
+                                  width: context.isTv ? 60.0 : 45.0,
+                                  height: context.isTv ? 60.0 : 45.0,
+                                  decoration: BoxDecoration(
+                                    color: Colors
+                                        .white, // Fondo blanco como en la imagen
+                                    borderRadius: BorderRadius.circular(8),
+                                    // Borde removido como solicitado
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(7),
+                                    child: _buildLogoImage(
+                                      'assets/logos/logo_klk.png',
+                                      context.isTv
+                                          ? 56.0
+                                          : 41.0, // Tamaño ligeramente menor para padding
+                                    ),
+                                  ),
+                                ),
                               ],
                             ),
-                          ),
-                          if (kIsWeb) ...[
-                            PopupMenuItem(
-                              value: 'toggle_tts',
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    _ttsEnabled ? Icons.record_voice_over : Icons.voice_over_off,
-                                    color: _ttsEnabled ? Colors.green : Colors.grey,
+                            const SizedBox(width: 12),
+                            Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'KLK SISTEMAS',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: context.isTv
+                                        ? context.sp(
+                                            1.8,
+                                          ) // Aumentado de 1.5 a 1.8
+                                        : context.sp(
+                                            2.2,
+                                          ), // Aumentado de 1.8 a 2.2
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: 2.0,
                                   ),
-                                  const SizedBox(width: 8),
-                                  Text(_ttsEnabled ? 'Desactivar voz' : 'Activar voz'),
-                                ],
-                              ),
-                            ),
-                            PopupMenuItem(
-                              value: 'test_tts',
-                              child: Row(
-                                children: [
-                                  const Icon(
-                                    Icons.volume_up,
-                                    color: Colors.blue,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  const Text('Probar voz (solo web)'),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
                           ],
-                        ],
+                        ),
                       ),
-                      const SizedBox(width: 8),
-                      
-                      // Reloj
-                      Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.end,
+
+                      // Reloj y Control de Audio
+                      Row(
                         children: [
-                          Text(
-                            _formatTime(),
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: context.isTv
-                                  ? context.sp(2.5)  // Aumentado de 1.8 a 2.5
-                                  : context.sp(3.0), // Aumentado de 2.5 a 3.0
-                              fontWeight: FontWeight.w900,
-                              fontFamily: 'monospace',
+                          // Botón de control de audio
+                          PopupMenuButton<String>(
+                            icon: Icon(
+                              _audioEnabled
+                                  ? Icons.volume_up
+                                  : Icons.volume_off,
+                              color: _audioEnabled ? Colors.white : Colors.grey,
+                              size: context.isTv ? 32.0 : 28.0, // Aumentado
                             ),
+                            tooltip: 'Configuración de audio',
+                            onSelected: (value) {
+                              if (value == 'toggle_audio') {
+                                _toggleAudio();
+                              } else if (value == 'toggle_tts' && kIsWeb) {
+                                setState(() {
+                                  _ttsEnabled = !_ttsEnabled;
+                                });
+                              } else if (value == 'test_tts') {
+                                _testTts();
+                              }
+                            },
+                            itemBuilder: (context) => [
+                              PopupMenuItem(
+                                value: 'toggle_audio',
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      _audioEnabled
+                                          ? Icons.volume_off
+                                          : Icons.volume_up,
+                                      color: _audioEnabled
+                                          ? Colors.red
+                                          : Colors.green,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      _audioEnabled
+                                          ? 'Silenciar sonido'
+                                          : 'Activar sonido',
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (kIsWeb) ...[
+                                PopupMenuItem(
+                                  value: 'toggle_tts',
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        _ttsEnabled
+                                            ? Icons.record_voice_over
+                                            : Icons.voice_over_off,
+                                        color: _ttsEnabled
+                                            ? Colors.green
+                                            : Colors.grey,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        _ttsEnabled
+                                            ? 'Desactivar voz'
+                                            : 'Activar voz',
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                PopupMenuItem(
+                                  value: 'test_tts',
+                                  child: Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.volume_up,
+                                        color: Colors.blue,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      const Text('Probar voz (solo web)'),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
-                          Text(
-                            _formatDate(),
-                            style: TextStyle(
-                              color: const Color(0xFF555555),
-                              fontSize: context.isTv
-                                  ? context.sp(1.3)  // Aumentado de 0.9 a 1.3
-                                  : context.sp(1.6), // Aumentado de 1.2 a 1.6
-                              fontWeight: FontWeight.bold,
-                            ),
+                          const SizedBox(width: 8),
+
+                          // Reloj
+                          Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                _formatTime(),
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: context.isTv
+                                      ? context.sp(
+                                          2.5,
+                                        ) // Aumentado de 1.8 a 2.5
+                                      : context.sp(
+                                          3.0,
+                                        ), // Aumentado de 2.5 a 3.0
+                                  fontWeight: FontWeight.w900,
+                                  fontFamily: 'monospace',
+                                ),
+                              ),
+                              Text(
+                                _formatDate(),
+                                style: TextStyle(
+                                  color: const Color(0xFF555555),
+                                  fontSize: context.isTv
+                                      ? context.sp(
+                                          1.3,
+                                        ) // Aumentado de 0.9 a 1.3
+                                      : context.sp(
+                                          1.6,
+                                        ), // Aumentado de 1.2 a 1.6
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
                     ],
                   ),
-                ],
+                ),
+
+                // ─── CUERPO PRINCIPAL (Adaptable a Orientación) ───
+                Expanded(
+                  child: isLandscape
+                      ? _buildLandscapeLayout(
+                          currentTicket,
+                          ledPrimary,
+                          ledSecondary,
+                        )
+                      : _buildPortraitLayout(
+                          currentTicket,
+                          ledPrimary,
+                          ledSecondary,
+                        ),
+                ),
+
+                // ─── BARRA INFERIOR (Footer informativo) ───
+                Container(
+                  height: context.hp(4),
+                  color: const Color(0xFF0A0A0A),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Container(
+                          height: 1,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                Colors.transparent,
+                                ledPrimary,
+                                Colors.transparent,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                        child: Text(
+                          '2026 — KLK SISTEMAS C.A',
+                          style: TextStyle(
+                            color: const Color(0xFF444444),
+                            fontSize: context.isTv
+                                ? context.sp(0.8)
+                                : context.sp(1.1),
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 2.0,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Container(
+                          height: 1,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                Colors.transparent,
+                                ledPrimary,
+                                Colors.transparent,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }, // builder
+    ); // ValueListenableBuilder
+  }
+
+  /// Pantalla de selecci\u00f3n de \u00e1rea para el visor LED
+  Widget _buildAreaSelection(List<dynamic> areas, bool isLandscape) {
+    if (areas.length == 1) {
+      // Si solo hay un \u00e1rea, la seleccionamos autom\u00e1ticamente en el siguiente frame
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _selectedAreaId == null) {
+          setState(() {
+            _selectedAreaId = areas.first['id'];
+            _lastKnownTicket = areas.first['currentTicket'] ?? 0;
+          });
+        }
+      });
+      return const Scaffold(
+        backgroundColor: Color(0xFF080808),
+        body: Center(
+          child: CircularProgressIndicator(color: Color(0xFFD32F2F)),
+        ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF080808),
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Text(
+              'SELECCIONE EL ÁREA',
+              style: TextStyle(
+                color: Color(0xFFD32F2F),
+                fontSize: 28,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 4,
               ),
             ),
-
-            // ─── CUERPO PRINCIPAL (Adaptable a Orientación) ───
-            Expanded(
-              child: isLandscape
-                  ? _buildLandscapeLayout()
-                  : _buildPortraitLayout(),
-            ),
-
-            // ─── BARRA INFERIOR (Footer informativo) ───
-            Container(
-              height: context.hp(4),
-              color: const Color(0xFF0A0A0A),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Container(
-                      height: 1,
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            Colors.transparent,
-                            Color(0xFFD32F2F),
-                            Colors.transparent,
-                          ],
+            const SizedBox(height: 40),
+            Wrap(
+              spacing: 24,
+              runSpacing: 24,
+              alignment: WrapAlignment.center,
+              children: areas.map((area) {
+                return InkWell(
+                  onTap: () {
+                    setState(() {
+                      _selectedAreaId = area['id'];
+                      _lastKnownTicket = area['currentTicket'] ?? 0;
+                    });
+                  },
+                  child: Container(
+                    width: isLandscape ? 280 : 220,
+                    height: 160,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1A0000),
+                      border: Border.all(
+                        color: const Color(0xFFD32F2F),
+                        width: 2,
+                      ),
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: const [
+                        BoxShadow(color: Color(0xFFD32F2F), blurRadius: 12),
+                      ],
+                    ),
+                    child: Center(
+                      child: Text(
+                        area['nombre'].toString().toUpperCase(),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 28,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                    child: Text(
-                      '2026 — KLK SISTEMAS C.A',
-                      style: TextStyle(
-                        color: const Color(0xFF444444),
-                        fontSize: context.isTv
-                            ? context.sp(0.8)
-                            : context.sp(1.1),
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 2.0,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: Container(
-                      height: 1,
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            Colors.transparent,
-                            Color(0xFFD32F2F),
-                            Colors.transparent,
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                );
+              }).toList(),
             ),
           ],
         ),
@@ -759,341 +944,326 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
     );
   }
 
-
-
   // Layout Horizontal (Televisores): 3 Columnas
-  Widget _buildLandscapeLayout() {
-    return ValueListenableBuilder<int>(
-      valueListenable: widget.queueManager.currentTicketNotifier,
-      builder: (context, currentTicket, _) {
-        return Row(
-          children: [
-            // 1. Carrusel Izquierdo (30%) — Productos del carrusel A
-            Expanded(
-              flex: 3,
-              child: ValueListenableBuilder<List<ProductoCarrusel>>(
-                valueListenable: VitrinaController.instance.productosNotifier,
-                builder: (context, productos, _) {
-                  final productosA = productos
-                      .where((p) => p.carrusel == 'A')
-                      .toList();
-                  return CarouselPanel(
-                    productos: productosA,
-                    offsetSeconds: 0,
-                    side: 'left',
-                  );
-                },
+  Widget _buildLandscapeLayout(
+    int currentTicket,
+    Color ledPrimary,
+    Color ledSecondary,
+  ) {
+    return Row(
+      children: [
+        // 1. Carrusel Izquierdo (30%) — Productos del carrusel A
+        Expanded(
+          flex: 3,
+          child: ValueListenableBuilder<List<ProductoCarrusel>>(
+            valueListenable: VitrinaController.instance.productosNotifier,
+            builder: (context, productos, _) {
+              final productosA = productos
+                  .where(
+                    (p) => p.areaId == _selectedAreaId && p.carrusel == 'A',
+                  )
+                  .toList();
+              return CarouselPanel(
+                productos: productosA,
+                offsetSeconds: 0,
+                side: 'left',
+                ledPrimary: ledPrimary,
+                ledSecondary: ledSecondary,
+              );
+            },
+          ),
+        ),
+
+        // Divisor Vertical Izquierdo
+        Container(
+          width: 2,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                Colors.transparent,
+                ledPrimary.withValues(alpha: 0.35),
+                Colors.transparent,
+              ],
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+            ),
+          ),
+        ),
+
+        // 2. Columna Central (40%): Turno Actual Gigante (Sin contadores en espera/atendidos)
+        Expanded(
+          flex: 4,
+          child: Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  Color(0xFF0A0A0A),
+                  Color(0xFF140000),
+                  Color(0xFF0A0A0A),
+                ],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
               ),
             ),
-
-            // Divisor Vertical Izquierdo
-            Container(
-              width: 2,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Colors.transparent,
-                    const Color(0xFFD32F2F).withValues(alpha: 0.35),
-                    Colors.transparent,
-                  ],
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                ),
-              ),
-            ),
-
-            // 2. Columna Central (40%): Turno Actual Gigante (Sin contadores en espera/atendidos)
-            Expanded(
-              flex: 4,
-              child: Container(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      Color(0xFF0A0A0A),
-                      Color(0xFF140000),
-                      Color(0xFF0A0A0A),
-                    ],
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                  ),
-                ),
-                child: Column(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                // Indicador "TURNO ACTUAL" mucho más grande
+                Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    // Indicador "TURNO ACTUAL" mucho más grande
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          width: 60,
-                          height: 3,
-                          color: const Color(0xFFD32F2F),
-                        ),
-                        const SizedBox(width: 20),
-                        Text(
-                          'TURNO ACTUAL',
-                          style: TextStyle(
-                            color: const Color(0xFFFFD600),
-                            fontSize: context.isTv
-                                ? context.sp(4.5)  // Aumentado de 3.0 a 4.5
-                                : context.sp(5.0), // Aumentado de 3.6 a 5.0
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 8.0, // Aumentado
-                            shadows: const [
-                              Shadow(color: Color(0xFFFFD600), blurRadius: 30), // Aumentado
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 20),
-                        Container(
-                          width: 60,
-                          height: 3,
-                          color: const Color(0xFFD32F2F),
+                    Container(width: 60, height: 3, color: ledPrimary),
+                    const SizedBox(width: 20),
+                    Text(
+                      'TURNO ACTUAL',
+                      style: TextStyle(
+                        color: ledSecondary,
+                        fontSize: context.isTv
+                            ? context.sp(4.5)
+                            : context.sp(5.0),
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 8.0,
+                        shadows: [Shadow(color: ledSecondary, blurRadius: 30)],
+                      ),
+                    ),
+                    const SizedBox(width: 20),
+                    Container(width: 60, height: 3, color: ledPrimary),
+                  ],
+                ),
+                SizedBox(height: context.hp(5.0)),
+
+                // Tarjeta Gigante Optimizada en Espacio (Ocupa la mayor parte de la pantalla)
+                ScaleTransition(
+                  scale: _scaleAnimation,
+                  child: Container(
+                    width: context.isTv ? context.wp(28) : context.wp(34),
+                    height: context.isTv ? context.hp(42) : context.hp(36),
+                    decoration: BoxDecoration(
+                      color: ledPrimary.withValues(alpha: 0.08),
+                      border: Border.all(color: ledPrimary, width: 3.5),
+                      borderRadius: BorderRadius.circular(24),
+                      boxShadow: [
+                        BoxShadow(
+                          color: ledPrimary,
+                          blurRadius: 55,
+                          spreadRadius: 3,
                         ),
                       ],
                     ),
-                    SizedBox(height: context.hp(5.0)),
-
-                    // Tarjeta Gigante Optimizada en Espacio (Ocupa la mayor parte de la pantalla)
-                    ScaleTransition(
-                      scale: _scaleAnimation,
-                      child: Container(
-                        width: context.isTv ? context.wp(28) : context.wp(34), // Aumentado
-                        height: context.isTv ? context.hp(42) : context.hp(36), // Aumentado
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF120000),
-                          border: Border.all(
-                            color: const Color(0xFFD32F2F),
-                            width: 3.5,
-                          ),
-                          borderRadius: BorderRadius.circular(24),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0xFFD32F2F),
-                              blurRadius: 55,
-                              spreadRadius: 3,
-                            ),
-                          ],
-                        ),
-                        child: Center(
-                          child: Text(
-                            currentTicket.toString().padLeft(2, '0'),
-                            style: TextStyle(
-                              color: const Color(0xFFFF5252),
-                              fontSize: context.isTv
-                                  ? context.sp(32.0)  // Aumentado de 24.0 a 32.0
-                                  : context.sp(36.0), // Aumentado de 28.0 a 36.0
-                              fontWeight: FontWeight.w900,
-                              fontFamily: 'monospace',
-                              shadows: const [
-                                Shadow(
-                                  color: Color(0xFFFF5252),
-                                  blurRadius: 40, // Aumentado
-                                ),
-                              ],
-                            ),
-                          ),
+                    child: Center(
+                      child: Text(
+                        currentTicket.toString().padLeft(2, '0'),
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: context.isTv
+                              ? context.sp(32.0)
+                              : context.sp(36.0),
+                          fontWeight: FontWeight.w900,
+                          fontFamily: 'monospace',
+                          shadows: [Shadow(color: ledPrimary, blurRadius: 40)],
                         ),
                       ),
                     ),
-                    SizedBox(height: context.hp(4.5)),
-
-                    // Tarjeta de Cédula
-                    Container(
-                      width: context.isTv ? context.wp(28) : context.wp(34), // Aumentado
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 32, // Aumentado
-                        vertical: 20,  // Aumentado
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white10,
-                        border: Border.all(color: Colors.white24, width: 2.0), // Aumentado
-                        borderRadius: BorderRadius.circular(20), // Aumentado
-                      ),
-                      child: Column(
-                        children: [
-                          Text(
-                            'CÉDULA DEL CLIENTE',
-                            style: TextStyle(
-                              color: const Color(0xFF888888),
-                              fontSize: context.sp(2.2), // Aumentado de 1.8
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 3.0, // Aumentado
-                            ),
-                          ),
-                          const SizedBox(height: 12), // Aumentado
-                          Text(
-                            _maskCedula(
-                              widget.queueManager.getIdCardForTicket(
-                                currentTicket,
-                              ),
-                            ),
-                            style: TextStyle(
-                              color: const Color(0xFFD8D8D8),
-                              fontSize: context.isTv
-                                  ? context.sp(4.8)  // Aumentado de 3.8
-                                  : context.sp(5.4), // Aumentado de 4.4
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 2.0, // Aumentado
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
+                SizedBox(height: context.hp(4.5)),
 
-            // Divisor Vertical Derecho
-            Container(
-              width: 2,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Colors.transparent,
-                    const Color(0xFFD32F2F).withValues(alpha: 0.35),
-                    Colors.transparent,
-                  ],
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
+                // Tarjeta de Cédula
+                Container(
+                  width: context.isTv
+                      ? context.wp(28)
+                      : context.wp(34), // Aumentado
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 32, // Aumentado
+                    vertical: 20, // Aumentado
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white10,
+                    border: Border.all(
+                      color: Colors.white24,
+                      width: 2.0,
+                    ), // Aumentado
+                    borderRadius: BorderRadius.circular(20), // Aumentado
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        'CÉDULA DEL CLIENTE',
+                        style: TextStyle(
+                          color: const Color(0xFF888888),
+                          fontSize: context.sp(2.2), // Aumentado de 1.8
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 3.0, // Aumentado
+                        ),
+                      ),
+                      const SizedBox(height: 12), // Aumentado
+                      Text(
+                        _maskCedula(
+                          widget.queueManager.getIdCardForTicket(currentTicket),
+                        ),
+                        style: TextStyle(
+                          color: const Color(0xFFD8D8D8),
+                          fontSize: context.isTv
+                              ? context.sp(4.8) // Aumentado de 3.8
+                              : context.sp(5.4), // Aumentado de 4.4
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 2.0, // Aumentado
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+              ],
             ),
+          ),
+        ),
 
-            // 3. Carrusel Derecho (30%) — Productos del carrusel B
-            Expanded(
-              flex: 3,
-              child: ValueListenableBuilder<List<ProductoCarrusel>>(
-                valueListenable: VitrinaController.instance.productosNotifier,
-                builder: (context, productos, _) {
-                  final productosB = productos
-                      .where((p) => p.carrusel == 'B')
-                      .toList();
-                  return CarouselPanel(
-                    productos: productosB,
-                    offsetSeconds: 2.75,
-                    side: 'right',
-                  );
-                },
-              ),
+        // Divisor Vertical Derecho
+        Container(
+          width: 2,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                Colors.transparent,
+                ledPrimary.withValues(alpha: 0.35),
+                Colors.transparent,
+              ],
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
             ),
-          ],
-        );
-      },
+          ),
+        ),
+
+        // 3. Carrusel Derecho (30%) — Productos del carrusel B
+        Expanded(
+          flex: 3,
+          child: ValueListenableBuilder<List<ProductoCarrusel>>(
+            valueListenable: VitrinaController.instance.productosNotifier,
+            builder: (context, productos, _) {
+              final productosB = productos
+                  .where(
+                    (p) => p.areaId == _selectedAreaId && p.carrusel == 'B',
+                  )
+                  .toList();
+              return CarouselPanel(
+                productos: productosB,
+                offsetSeconds: 2.75,
+                side: 'right',
+                ledPrimary: ledPrimary,
+                ledSecondary: ledSecondary,
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
   // Layout Vertical (Celulares): 1 Columna (Sin contadores en espera/atendidos)
-  Widget _buildPortraitLayout() {
-    return ValueListenableBuilder<int>(
-      valueListenable: widget.queueManager.currentTicketNotifier,
-      builder: (context, currentTicket, _) {
-        return Column(
-          children: [
-            // Turno actual gigante (Superior)
-            Expanded(
-              flex: 5,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(24),
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      Color(0xFF0A0A0A),
-                      Color(0xFF140000),
-                      Color(0xFF0A0A0A),
-                    ],
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
+  Widget _buildPortraitLayout(
+    int currentTicket,
+    Color ledPrimary,
+    Color ledSecondary,
+  ) {
+    return Column(
+      children: [
+        // Turno actual gigante (Superior)
+        Expanded(
+          flex: 5,
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(24),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  Color(0xFF0A0A0A),
+                  Color(0xFF140000),
+                  Color(0xFF0A0A0A),
+                ],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+              ),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  'TURNO ACTUAL',
+                  style: TextStyle(
+                    color: ledSecondary,
+                    fontSize: context.sp(3.2),
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 4.5,
                   ),
                 ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      'TURNO ACTUAL',
-                      style: TextStyle(
-                        color: const Color(0xFFFFD600),
-                        fontSize: context.sp(3.2),
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 4.5,
-                      ),
+                const SizedBox(height: 20),
+                ScaleTransition(
+                  scale: _scaleAnimation,
+                  child: Container(
+                    width: context.wp(46),
+                    height: context.hp(20),
+                    decoration: BoxDecoration(
+                      color: ledPrimary.withValues(alpha: 0.08),
+                      border: Border.all(color: ledPrimary, width: 3),
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [BoxShadow(color: ledPrimary, blurRadius: 35)],
                     ),
-                    const SizedBox(height: 20),
-                    ScaleTransition(
-                      scale: _scaleAnimation,
-                      child: Container(
-                        width: context.wp(46),
-                        height: context.hp(20),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF120000),
-                          border: Border.all(
-                            color: const Color(0xFFD32F2F),
-                            width: 3,
-                          ),
-                          borderRadius: BorderRadius.circular(20),
-                          boxShadow: const [
-                            BoxShadow(color: Color(0xFFD32F2F), blurRadius: 35),
-                          ],
-                        ),
-                        child: Center(
-                          child: Text(
-                            currentTicket.toString().padLeft(2, '0'),
-                            style: TextStyle(
-                              color: const Color(0xFFFF5252),
-                              fontSize: context.sp(10.0),
-                              fontWeight: FontWeight.w900,
-                              fontFamily: 'monospace',
-                            ),
-                          ),
+                    child: Center(
+                      child: Text(
+                        currentTicket.toString().padLeft(2, '0'),
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: context.sp(10.0),
+                          fontWeight: FontWeight.w900,
+                          fontFamily: 'monospace',
                         ),
                       ),
                     ),
-                    const SizedBox(height: 20),
-                    // Cédula
-                    Text(
-                      _maskCedula(
-                        widget.queueManager.getIdCardForTicket(currentTicket),
-                      ),
-                      style: TextStyle(
-                        color: const Color(0xFFD8D8D8),
-                        fontSize: context.sp(3.5),
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.5,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
+                const SizedBox(height: 20),
+                // Cédula
+                Text(
+                  _maskCedula(
+                    widget.queueManager.getIdCardForTicket(currentTicket),
+                  ),
+                  style: TextStyle(
+                    color: const Color(0xFFD8D8D8),
+                    fontSize: context.sp(3.5),
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1.5,
+                  ),
+                ),
+              ],
             ),
+          ),
+        ),
 
-            // Divisor Horizontal
-            Container(
-              height: 2,
-              color: const Color(0xFFD32F2F).withValues(alpha: 0.35),
-            ),
+        // Divisor Horizontal
+        Container(height: 2, color: ledPrimary.withValues(alpha: 0.35)),
 
-            // Carrusel Inferior — Productos del carrusel A
-            Expanded(
-              flex: 4,
-              child: ValueListenableBuilder<List<ProductoCarrusel>>(
-                valueListenable: VitrinaController.instance.productosNotifier,
-                builder: (context, productos, _) {
-                  final productosA = productos
-                      .where((p) => p.carrusel == 'A')
-                      .toList();
-                  return CarouselPanel(
-                    productos: productosA,
-                    offsetSeconds: 0,
-                    side: 'left',
-                  );
-                },
-              ),
-            ),
-          ],
-        );
-      },
+        // Carrusel Inferior — Productos del carrusel A
+        Expanded(
+          flex: 4,
+          child: ValueListenableBuilder<List<ProductoCarrusel>>(
+            valueListenable: VitrinaController.instance.productosNotifier,
+            builder: (context, productos, _) {
+              final productosA = productos
+                  .where(
+                    (p) => p.areaId == _selectedAreaId && p.carrusel == 'A',
+                  )
+                  .toList();
+              return CarouselPanel(
+                productos: productosA,
+                offsetSeconds: 0,
+                side: 'left',
+                ledPrimary: ledPrimary,
+                ledSecondary: ledSecondary,
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1104,12 +1274,16 @@ class CarouselPanel extends StatefulWidget {
   final List<ProductoCarrusel> productos;
   final double offsetSeconds;
   final String side;
+  final Color ledPrimary;
+  final Color ledSecondary;
 
   const CarouselPanel({
     super.key,
     required this.productos,
     required this.offsetSeconds,
     required this.side,
+    required this.ledPrimary,
+    required this.ledSecondary,
   });
 
   @override
@@ -1210,29 +1384,31 @@ class _CarouselPanelState extends State<CarouselPanel>
                 height: height,
                 fit: BoxFit.cover,
                 // Mejor calidad de imagen
-                filterQuality: FilterQuality.high,  // Mejor calidad de filtrado
-                fadeInDuration: const Duration(milliseconds: 300),  // Suavizar transición
+                filterQuality: FilterQuality.high, // Mejor calidad de filtrado
+                fadeInDuration: const Duration(
+                  milliseconds: 300,
+                ), // Suavizar transición
                 fadeInCurve: Curves.easeIn,
                 // Placeholder sutil mientras se carga del caché
                 placeholder: (context, url) => Container(
                   color: const Color(0xFF111111),
-                  child: const Center(
+                  child: Center(
                     child: SizedBox(
                       width: 30,
                       height: 30,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: Color(0xFFD32F2F),
+                        color: widget.ledPrimary,
                       ),
                     ),
                   ),
                 ),
                 errorWidget: (context, url, error) => Container(
                   color: const Color(0xFF111111),
-                  child: const Center(
+                  child: Center(
                     child: Icon(
                       Icons.image_not_supported_rounded,
-                      color: Color(0xFFD32F2F),
+                      color: widget.ledPrimary,
                       size: 48,
                     ),
                   ),
@@ -1248,11 +1424,13 @@ class _CarouselPanelState extends State<CarouselPanel>
                 gradient: LinearGradient(
                   colors: [
                     Colors.transparent,
-                    Colors.black.withValues(alpha: 0.3),  // Reducido de 0.85 a 0.3
+                    Colors.black.withValues(
+                      alpha: 0.3,
+                    ), // Reducido de 0.85 a 0.3
                   ],
                   begin: Alignment.center,
                   end: Alignment.bottomCenter,
-                  stops: [0.7, 1.0],  // Solo afecta el 30% inferior
+                  stops: [0.7, 1.0], // Solo afecta el 30% inferior
                 ),
               ),
             ),
@@ -1265,14 +1443,14 @@ class _CarouselPanelState extends State<CarouselPanel>
               child: Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 18, // Aumentado de 14
-                  vertical: 8,    // Aumentado de 6
+                  vertical: 8, // Aumentado de 6
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFD32F2F),
+                  color: widget.ledPrimary,
                   borderRadius: BorderRadius.circular(6),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFFD32F2F).withValues(alpha: 0.4),
+                      color: widget.ledPrimary.withValues(alpha: 0.4),
                       blurRadius: 10,
                       offset: const Offset(0, 4),
                     ),
@@ -1282,7 +1460,9 @@ class _CarouselPanelState extends State<CarouselPanel>
                   producto.tag.toUpperCase(),
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: context.isTv ? context.sp(2.4) : context.sp(2.8), // Aumentado MÁS significativamente
+                    fontSize: context.isTv
+                        ? context.sp(2.4)
+                        : context.sp(2.8), // Aumentado MÁS significativamente
                     fontWeight: FontWeight.bold,
                     letterSpacing: 2.5, // Aumentado más
                   ),
@@ -1303,7 +1483,7 @@ class _CarouselPanelState extends State<CarouselPanel>
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14, // Aumentado de 10
-                      vertical: 6,    // Aumentado de 4
+                      vertical: 6, // Aumentado de 4
                     ),
                     decoration: BoxDecoration(
                       color: Colors.white10,
@@ -1313,10 +1493,10 @@ class _CarouselPanelState extends State<CarouselPanel>
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.star_rounded,
                           size: 16, // Aumentado de 12
-                          color: Color(0xFFFFD600),
+                          color: widget.ledSecondary,
                         ),
                         const SizedBox(width: 4),
                         Text(
@@ -1324,7 +1504,7 @@ class _CarouselPanelState extends State<CarouselPanel>
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: context.isTv
-                                ? context.sp(1.8)  // Aumentado de 1.2
+                                ? context.sp(1.8) // Aumentado de 1.2
                                 : context.sp(2.2), // Aumentado de 1.5
                             fontWeight: FontWeight.bold,
                           ),
@@ -1342,13 +1522,12 @@ class _CarouselPanelState extends State<CarouselPanel>
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: context.isTv
-                          ? context.sp(3.6)  // Aumentado de 2.8
+                          ? context.sp(3.6) // Aumentado de 2.8
                           : context.sp(4.2), // Aumentado de 3.4
                       fontWeight: FontWeight.w900,
                     ),
                   ),
                   const SizedBox(height: 6), // Aumentado
-
                   // Descripción corta
                   Text(
                     producto.descripcion,
@@ -1357,7 +1536,7 @@ class _CarouselPanelState extends State<CarouselPanel>
                     style: TextStyle(
                       color: Colors.white70,
                       fontSize: context.isTv
-                          ? context.sp(2.4)  // Aumentado de 1.8
+                          ? context.sp(2.4) // Aumentado de 1.8
                           : context.sp(2.8), // Aumentado de 2.2
                       height: 1.6, // Aumentado
                     ),
@@ -1368,7 +1547,7 @@ class _CarouselPanelState extends State<CarouselPanel>
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 18, // Aumentado de 14
-                      vertical: 8,    // Aumentado de 6
+                      vertical: 8, // Aumentado de 6
                     ),
                     decoration: BoxDecoration(
                       color: Colors.black54,
@@ -1378,9 +1557,9 @@ class _CarouselPanelState extends State<CarouselPanel>
                     child: Text(
                       producto.precio,
                       style: TextStyle(
-                        color: const Color(0xFFFFD600),
+                        color: widget.ledSecondary,
                         fontSize: context.isTv
-                            ? context.sp(3.2)  // Aumentado de 2.4
+                            ? context.sp(3.2) // Aumentado de 2.4
                             : context.sp(3.8), // Aumentado de 3.0
                         fontWeight: FontWeight.w900,
                       ),
@@ -1398,7 +1577,7 @@ class _CarouselPanelState extends State<CarouselPanel>
                         margin: const EdgeInsets.only(right: 6),
                         decoration: BoxDecoration(
                           color: isSelected
-                              ? const Color(0xFFD32F2F)
+                              ? widget.ledPrimary
                               : Colors.white24,
                           borderRadius: BorderRadius.circular(3),
                         ),
@@ -1422,7 +1601,7 @@ class _CarouselPanelState extends State<CarouselPanel>
                     alignment: Alignment.centerLeft,
                     child: FractionallySizedBox(
                       widthFactor: _progressController.value,
-                      child: Container(color: const Color(0xFFD32F2F)),
+                      child: Container(color: widget.ledPrimary),
                     ),
                   );
                 },

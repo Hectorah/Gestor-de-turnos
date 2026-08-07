@@ -41,7 +41,7 @@ class _PublicidadScreenState extends State<PublicidadScreen> {
       MaterialPageRoute(
         builder: (_) => PublicidadCarouselScreen(
           seccion: seccion,
-          serverBaseUrl: widget.queueManager.webSocketService.getServerIp(),
+          queueManager: widget.queueManager,
         ),
       ),
     );
@@ -54,6 +54,11 @@ class _PublicidadScreenState extends State<PublicidadScreen> {
       appBar: AppBar(
         backgroundColor: AppColors.primary,
         elevation: 4,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          onPressed: () => _resetDeviceRole(context),
+          tooltip: 'Volver',
+        ),
         title: GestureDetector(
           onLongPress: () => _resetDeviceRole(context),
           behavior: HitTestBehavior.opaque,

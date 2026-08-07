@@ -170,7 +170,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       valueListenable: AppColors.themeNotifier,
       builder: (context, _, __) {
         return MaterialApp(
-          title: 'Gestor de Turnos',
+          title: 'Turnero - Gestor de Turnos',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,

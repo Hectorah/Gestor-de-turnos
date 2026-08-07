@@ -1,13 +1,38 @@
 {
+  "areas": [
+    {
+      "id": "carniceria",
+      "nombre": "Carnicería",
+      "currentTicket": 0,
+      "lastTicket": 0,
+      "kioskEnabled": true,
+      "apiEnabled": false,
+      "apiUrl": "",
+      "ledColorPrimary": "0xFFB00303",
+      "ledColorSecondary": "0xFFF9F9FC"
+    },
+    {
+      "id": "charcuteria",
+      "nombre": "CHARCUTERIA",
+      "currentTicket": 0,
+      "lastTicket": 0,
+      "kioskEnabled": true,
+      "apiEnabled": false,
+      "apiUrl": "",
+      "ledColorPrimary": "0xFF30B948",
+      "ledColorSecondary": "0xFFFFD600"
+    }
+  ],
   "productos": [
     {
       "id": 1,
-      "tag": "hola dai",
+      "tag": "Punta de carne",
       "nombre": "Carne de primera",
       "descripcion": "Corte especial seleccionado\npor nuestros maestros carniceros",
       "precio": "$8.50",
-      "imagenUrl": "/uploads/1781554436515-562631305.jpg",
-      "carrusel": "A"
+      "imagenUrl": "/uploads/1786044910711-731959424.jpg",
+      "carrusel": "A",
+      "areaId": "carniceria"
     },
     {
       "id": 2,
@@ -16,7 +41,8 @@
       "descripcion": "El mejor corte de la casa\nSuave y jugoso",
       "precio": "$8.20",
       "imagenUrl": "/uploads/1779994655930-481187305.jpg",
-      "carrusel": "A"
+      "carrusel": "A",
+      "areaId": "carniceria"
     },
     {
       "id": 3,
@@ -25,7 +51,8 @@
       "descripcion": "Ahumada artesanalmente\nSabor inigualable",
       "precio": "$3.80",
       "imagenUrl": "/uploads/1779995197155-353524629.jpg",
-      "carrusel": "A"
+      "carrusel": "A",
+      "areaId": "carniceria"
     },
     {
       "id": 4,
@@ -34,7 +61,8 @@
       "descripcion": "Pollo Picado de la mejor calidad",
       "precio": "$5.50",
       "imagenUrl": "/uploads/1780063836970-266533652.jpg",
-      "carrusel": "B"
+      "carrusel": "B",
+      "areaId": "carniceria"
     },
     {
       "id": 5,
@@ -43,7 +71,8 @@
       "descripcion": "Pollo Cuadril fresco",
       "precio": "$7.90",
       "imagenUrl": "/uploads/1779994849537-691282676.jpg",
-      "carrusel": "B"
+      "carrusel": "B",
+      "areaId": "carniceria"
     },
     {
       "id": 6,
@@ -52,10 +81,71 @@
       "descripcion": "Corte fino premium\nsin grasa, listo para cocinar",
       "precio": "$9.10",
       "imagenUrl": "https://images.unsplash.com/photo-1551028150-64b9f398f678?w=900&h=1200&fit=crop&auto=format",
+      "carrusel": "B",
+      "areaId": "carniceria"
+    },
+    {
+      "id": 7,
+      "areaId": "charcuteria",
+      "tag": "OFERTA",
+      "nombre": "Bistec de Primera (CHARCUTERIA)",
+      "descripcion": "Descripción del producto Bistec de Primera",
+      "precio": "$4.50",
+      "imagenUrl": "/uploads/1786027783496-959256957.jpg",
+      "carrusel": "A"
+    },
+    {
+      "id": 8,
+      "areaId": "charcuteria",
+      "tag": "PREMIUM",
+      "nombre": "Lomo Fino Premium (CHARCUTERIA)",
+      "descripcion": "Descripción del producto Lomo Fino Premium",
+      "precio": "$8.20",
+      "imagenUrl": "/uploads/1786030767063-612256276.png",
+      "carrusel": "A"
+    },
+    {
+      "id": 9,
+      "areaId": "charcuteria",
+      "tag": "NUEVO",
+      "nombre": "Chuleta de Cerdo (CHARCUTERIA)",
+      "descripcion": "Descripción del producto Chuleta de Cerdo",
+      "precio": "$3.80",
+      "imagenUrl": "",
+      "carrusel": "A"
+    },
+    {
+      "id": 10,
+      "areaId": "charcuteria",
+      "tag": "ESPECIAL",
+      "nombre": "Pechuga Rellena (CHARCUTERIA)",
+      "descripcion": "Descripción del producto Pechuga Rellena",
+      "precio": "$5.50",
+      "imagenUrl": "",
+      "carrusel": "B"
+    },
+    {
+      "id": 11,
+      "areaId": "charcuteria",
+      "tag": "BBQ",
+      "nombre": "Costillas BBQ (CHARCUTERIA)",
+      "descripcion": "Descripción del producto Costillas BBQ",
+      "precio": "$7.90",
+      "imagenUrl": "",
+      "carrusel": "B"
+    },
+    {
+      "id": 12,
+      "areaId": "charcuteria",
+      "tag": "PROMO",
+      "nombre": "Filete de Cerdo (CHARCUTERIA)",
+      "descripcion": "Descripción del producto Filete de Cerdo",
+      "precio": "$9.10",
+      "imagenUrl": "",
       "carrusel": "B"
     }
   ],
-  "storeLogo": "/uploads/1781554191383-283784429.jpg",
+  "storeLogo": "/uploads/1786027486353-154014160.png",
   "colorsMap": {
     "primaryColor": "24306E",
     "secondaryColor": "001756",
@@ -74,14 +164,16 @@
       "id": "1785894584644",
       "nombre": "Carnes",
       "imagenes": [
-        "/uploads/1785894588729-397712909.jpg"
+        "/uploads/1785945083908-372810281.jpg",
+        "/uploads/1786028961543-594079887.jpg",
+        "/uploads/1786029019653-172819243.png"
       ]
     },
     {
-      "id": "1785935325639",
-      "nombre": "Pescaderia",
+      "id": "1786043990408",
+      "nombre": "KLK",
       "imagenes": [
-        "/uploads/1785935332214-347025898.png"
+        "/uploads/1786044001585-286628649.png"
       ]
     }
   ]
