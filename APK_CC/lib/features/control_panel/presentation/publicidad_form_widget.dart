@@ -109,7 +109,7 @@ class _PublicidadFormWidgetState extends State<PublicidadFormWidget> {
   Future<void> _addImage(int sectionIndex) async {
     try {
       final result = await FilePicker.platform.pickFiles(
-        type: FileType.image,
+        type: FileType.media,
         withData: true, // Lee bytes directamente (necesario para web y Android)
       );
 

@@ -1,4 +1,4 @@
-package com.carniceria.turnos.carniceria_turnos
+package com.klk.turnero
 
 import io.flutter.embedding.android.FlutterActivity
 

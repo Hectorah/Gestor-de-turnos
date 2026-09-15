@@ -8,7 +8,7 @@
       "kioskEnabled": true,
       "apiEnabled": false,
       "apiUrl": "",
-      "ledColorPrimary": "0xFFB00303",
+      "ledColorPrimary": "0xFFFE0004",
       "ledColorSecondary": "0xFFF9F9FC"
     },
     {
@@ -30,7 +30,7 @@
       "nombre": "Carne de primera",
       "descripcion": "Corte especial seleccionado\npor nuestros maestros carniceros",
       "precio": "$8.50",
-      "imagenUrl": "/uploads/1786044910711-731959424.jpg",
+      "imagenUrl": "/uploads/1786549502522-57243367.jpg",
       "carrusel": "A",
       "areaId": "carniceria"
     },
@@ -40,17 +40,17 @@
       "nombre": "Pollo relleno",
       "descripcion": "El mejor corte de la casa\nSuave y jugoso",
       "precio": "$8.20",
-      "imagenUrl": "/uploads/1779994655930-481187305.jpg",
+      "imagenUrl": "/uploads/1786549542521-391000732.jpg",
       "carrusel": "A",
       "areaId": "carniceria"
     },
     {
       "id": 3,
       "tag": "NUEVO",
-      "nombre": "Solomo Premium ",
-      "descripcion": "Ahumada artesanalmente\nSabor inigualable",
+      "nombre": "COMANDANTE ETERNO",
+      "descripcion": "Aquí no se habla mal de chavez",
       "precio": "$3.80",
-      "imagenUrl": "/uploads/1779995197155-353524629.jpg",
+      "imagenUrl": "/uploads/1787683203731-821024294.jpg",
       "carrusel": "A",
       "areaId": "carniceria"
     },
@@ -60,7 +60,7 @@
       "nombre": "Pollo Picado",
       "descripcion": "Pollo Picado de la mejor calidad",
       "precio": "$5.50",
-      "imagenUrl": "/uploads/1780063836970-266533652.jpg",
+      "imagenUrl": "/uploads/1786560211584-721508321.jpg",
       "carrusel": "B",
       "areaId": "carniceria"
     },
@@ -91,7 +91,7 @@
       "nombre": "Bistec de Primera (CHARCUTERIA)",
       "descripcion": "Descripción del producto Bistec de Primera",
       "precio": "$4.50",
-      "imagenUrl": "/uploads/1786027783496-959256957.jpg",
+      "imagenUrl": "/uploads/1786550535019-808071015.jpg",
       "carrusel": "A"
     },
     {
@@ -101,7 +101,7 @@
       "nombre": "Lomo Fino Premium (CHARCUTERIA)",
       "descripcion": "Descripción del producto Lomo Fino Premium",
       "precio": "$8.20",
-      "imagenUrl": "/uploads/1786030767063-612256276.png",
+      "imagenUrl": "/uploads/1786550549627-464982510.png",
       "carrusel": "A"
     },
     {
@@ -111,7 +111,7 @@
       "nombre": "Chuleta de Cerdo (CHARCUTERIA)",
       "descripcion": "Descripción del producto Chuleta de Cerdo",
       "precio": "$3.80",
-      "imagenUrl": "",
+      "imagenUrl": "/uploads/1786550562684-824824264.jpg",
       "carrusel": "A"
     },
     {
@@ -145,7 +145,7 @@
       "carrusel": "B"
     }
   ],
-  "storeLogo": "/uploads/1786027486353-154014160.png",
+  "storeLogo": "/uploads/1786540052998-200312145.png",
   "colorsMap": {
     "primaryColor": "24306E",
     "secondaryColor": "001756",
@@ -173,8 +173,12 @@
       "id": "1786043990408",
       "nombre": "KLK",
       "imagenes": [
-        "/uploads/1786044001585-286628649.png"
+        "/uploads/1786563462805-180762717.mp4"
       ]
     }
-  ]
+  ],
+  "publicidadConfig": {
+    "tiempoSegundos": 20,
+    "transicionTipo": "fade"
+  }
 }

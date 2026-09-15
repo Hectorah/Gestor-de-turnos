@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:developer' as developer;
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'core/services/queue_manager.dart';
 import 'core/services/role_service.dart';
@@ -18,6 +19,7 @@ import 'theme/app_colors.dart';
 void main() async {
   // Garantiza que los bindings de Flutter estén listos
   WidgetsFlutterBinding.ensureInitialized();
+  WakelockPlus.enable();
 
   // Configura el sistema inmersivo persistente para ocultar barras del sistema
   // Sigue la restricción técnica del protocolo para interfaces limpias en TV/Kiosco

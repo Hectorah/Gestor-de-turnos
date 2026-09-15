@@ -58,14 +58,14 @@ class _KioskScreenState extends State<KioskScreen> {
     }
   }
 
-  /// Procesa la confirmación del número de cédula (Mínimo 5 y Máximo 8 dígitos).
+  /// Procesa la confirmación del número de cédula (Mínimo 1 y Máximo 8 dígitos).
   Future<void> _onConfirm() async {
-    if (_idNumber.length < 5 || _idNumber.length > 8) {
+    if (_idNumber.isEmpty || _idNumber.length > 8) {
       HapticFeedback.vibrate();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Cédula no válida. Ingrese entre 5 y 8 dígitos',
+            'Cédula no válida. Ingrese entre 1 y 8 dígitos',
             style: TextStyle(
               fontSize: context.isTabletOrTv
                   ? context.sp(1.6)

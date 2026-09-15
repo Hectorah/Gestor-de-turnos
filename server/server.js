@@ -33,15 +33,14 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB máximo
+  limits: { fileSize: 150 * 1024 * 1024 }, // 150 MB máximo para soportar videos de 60s
   fileFilter: (req, file, cb) => {
-    // Aceptar si el mimetype es de imagen (image/jpeg, image/png, etc.)
-    // O si la extensión del archivo original es de imagen conocida
-    const allowedExtensions = /\.(jpeg|jpg|png|gif|webp)$/i;
-    const isImageMime = file.mimetype && file.mimetype.startsWith('image/');
-    const isImageExt = allowedExtensions.test(file.originalname);
+    // Aceptar si el mimetype es de imagen o video soportado
+    const allowedExtensions = /\.(jpeg|jpg|png|gif|webp|mp4|webm)$/i;
+    const isImageOrVideoMime = file.mimetype && (file.mimetype.startsWith('image/') || file.mimetype.startsWith('video/'));
+    const isAllowedExt = allowedExtensions.test(file.originalname);
     
-    if (isImageMime || isImageExt) {
+    if (isImageOrVideoMime || isAllowedExt) {
       cb(null, true);
     } else {
       cb(new Error(`Tipo de archivo no soportado: ${file.mimetype} (${file.originalname})`));
@@ -75,7 +74,9 @@ app.use('/uploads', express.static(UPLOADS_DIR, {
       '.jpeg': 'image/jpeg',
       '.png': 'image/png',
       '.gif': 'image/gif',
-      '.webp': 'image/webp'
+      '.webp': 'image/webp',
+      '.mp4': 'video/mp4',
+      '.webm': 'video/webm'
     };
     if (mimeTypes[ext]) {
       res.setHeader('Content-Type', mimeTypes[ext]);
@@ -873,9 +874,12 @@ wss.on('connection', (ws) => {
           break;
 
         case 'UPDATE_PUBLICIDAD_CONFIG':
-          storeState.publicidadConfig = data.publicidadConfig;
+          storeState.publicidadConfig = data.data.publicidadConfig;
           saveState();
-          broadcastState();
+          broadcast({
+            type: 'PUBLICIDAD_CONFIG_UPDATED',
+            data: { publicidadConfig: storeState.publicidadConfig }
+          });
           break;
 
         case 'UPDATE_API_CONFIG': {

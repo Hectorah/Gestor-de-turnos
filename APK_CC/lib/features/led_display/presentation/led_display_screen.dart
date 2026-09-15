@@ -42,6 +42,9 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
   bool _audioPreloaded = false;
   bool _ttsEnabled = true; // Text-to-Speech habilitado
   bool _ttsInitialized = false;
+  
+  Timer? _antiScreenSaverTimer;
+  double _antiScreenSaverPos = 0.0;
 
   String? _selectedAreaId;
   int _lastKnownTicket = 0;
@@ -94,6 +97,15 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
       if (mounted) {
         setState(() {
           _currentTime = DateTime.now();
+        });
+      }
+    });
+
+    // Anti-Screensaver hardware: Movimiento invisible para TVs
+    _antiScreenSaverTimer = Timer.periodic(const Duration(minutes: 2), (timer) {
+      if (mounted) {
+        setState(() {
+          _antiScreenSaverPos = _antiScreenSaverPos == 0.0 ? 1.0 : 0.0;
         });
       }
     });
@@ -428,6 +440,7 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
   void _handleLogoTap() {
     // Cancelar timer anterior si existe
     _logoTapTimer?.cancel();
+    _antiScreenSaverTimer?.cancel();
 
     // Incrementar contador
     _logoTapCount++;
@@ -529,12 +542,28 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
             MediaQuery.of(context).orientation == Orientation.landscape;
 
         if (_selectedAreaId == null) {
-          return _buildAreaSelection(areas, isLandscape);
+          return Stack(
+            children: [
+              _buildAreaSelection(areas, isLandscape),
+              // Pixel invisible en movimiento anti-screensaver
+              Positioned(
+                top: _antiScreenSaverPos,
+                left: _antiScreenSaverPos,
+                child: const Opacity(
+                  opacity: 0.01,
+                  child: SizedBox(width: 1, height: 1),
+                ),
+              ),
+            ],
+          );
         }
 
         final areaIndex = areas.indexWhere((a) => a['id'] == _selectedAreaId);
         if (areaIndex == -1) {
-          return const Center(child: Text('El área ya no existe.'));
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) setState(() => _selectedAreaId = null);
+          });
+          return _buildAreaSelection(areas, isLandscape);
         }
         final areaData = areas[areaIndex];
         final currentTicket = areaData['currentTicket'] as int;
@@ -560,301 +589,314 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
 
         return Scaffold(
           backgroundColor: const Color(0xFF080808), // Negro profundo de fondo
-          body: SafeArea(
-            child: Column(
-              children: [
-                // ─── BARRA SUPERIOR (Encabezado con logo dinámico y reloj) ───
-                Container(
-                  height: context.isTv
-                      ? context.hp(12.0)
-                      : context.hp(9.0), // Aumentado
-                  padding: EdgeInsets.symmetric(horizontal: context.wp(4.0)),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0E0E0E),
-                    border: Border(
-                      bottom: BorderSide(color: ledPrimary, width: 3),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      // Logo e Identificación (con logo dinámico del VitrinaController)
-                      GestureDetector(
-                        onTap: _handleLogoTap, // Triple tap para salir
-                        onLongPress: _resetDeviceRole, // Long press existente
-                        child: Row(
-                          children: [
-                            // Logos de Full Pollo y KLK uno al lado del otro
-                            Row(
-                              children: [
-                                // Logo Full Pollo DINÁMICO (se puede cambiar desde vitrina)
-                                Container(
-                                  width: context.isTv ? 60.0 : 45.0,
-                                  height: context.isTv ? 60.0 : 45.0,
-                                  margin: const EdgeInsets.only(right: 8),
-                                  decoration: BoxDecoration(
-                                    color: Colors
-                                        .white, // Fondo blanco para mejor contraste
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(
-                                      color: Colors.white24,
-                                      width: 1.5,
-                                    ),
-                                  ),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(7),
-                                    child: DynamicStoreLogo(
-                                      height: context.isTv ? 56.0 : 41.0,
-                                      borderRadius: 7.0,
-                                    ),
-                                  ),
-                                ),
-
-                                // Logo KLK
-                                Container(
-                                  width: context.isTv ? 60.0 : 45.0,
-                                  height: context.isTv ? 60.0 : 45.0,
-                                  decoration: BoxDecoration(
-                                    color: Colors
-                                        .white, // Fondo blanco como en la imagen
-                                    borderRadius: BorderRadius.circular(8),
-                                    // Borde removido como solicitado
-                                  ),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(7),
-                                    child: _buildLogoImage(
-                                      'assets/logos/logo_klk.png',
-                                      context.isTv
-                                          ? 56.0
-                                          : 41.0, // Tamaño ligeramente menor para padding
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(width: 12),
-                            Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'KLK SISTEMAS',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: context.isTv
-                                        ? context.sp(
-                                            1.8,
-                                          ) // Aumentado de 1.5 a 1.8
-                                        : context.sp(
-                                            2.2,
-                                          ), // Aumentado de 1.8 a 2.2
-                                    fontWeight: FontWeight.bold,
-                                    letterSpacing: 2.0,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
+          body: Stack(
+            children: [
+              SafeArea(
+                child: Column(
+                  children: [
+                    // ─── BARRA SUPERIOR (Encabezado con logo dinámico y reloj) ───
+                    Container(
+                      height: context.isTv
+                          ? context.hp(12.0)
+                          : context.hp(9.0), // Aumentado
+                      padding: EdgeInsets.symmetric(horizontal: context.wp(4.0)),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0E0E0E),
+                        border: Border(
+                          bottom: BorderSide(color: ledPrimary, width: 3),
                         ),
                       ),
-
-                      // Reloj y Control de Audio
-                      Row(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          // Botón de control de audio
-                          PopupMenuButton<String>(
-                            icon: Icon(
-                              _audioEnabled
-                                  ? Icons.volume_up
-                                  : Icons.volume_off,
-                              color: _audioEnabled ? Colors.white : Colors.grey,
-                              size: context.isTv ? 32.0 : 28.0, // Aumentado
-                            ),
-                            tooltip: 'Configuración de audio',
-                            onSelected: (value) {
-                              if (value == 'toggle_audio') {
-                                _toggleAudio();
-                              } else if (value == 'toggle_tts' && kIsWeb) {
-                                setState(() {
-                                  _ttsEnabled = !_ttsEnabled;
-                                });
-                              } else if (value == 'test_tts') {
-                                _testTts();
-                              }
-                            },
-                            itemBuilder: (context) => [
-                              PopupMenuItem(
-                                value: 'toggle_audio',
-                                child: Row(
+                          // Logo e Identificación (con logo dinámico del VitrinaController)
+                          GestureDetector(
+                            onTap: _handleLogoTap, // Triple tap para salir
+                            onLongPress: _resetDeviceRole, // Long press existente
+                            child: Row(
+                              children: [
+                                // Logos de Full Pollo y KLK uno al lado del otro
+                                Row(
                                   children: [
-                                    Icon(
-                                      _audioEnabled
-                                          ? Icons.volume_off
-                                          : Icons.volume_up,
-                                      color: _audioEnabled
-                                          ? Colors.red
-                                          : Colors.green,
+                                    // Logo Full Pollo DINÁMICO (se puede cambiar desde vitrina)
+                                    Container(
+                                      width: context.isTv ? 60.0 : 45.0,
+                                      height: context.isTv ? 60.0 : 45.0,
+                                      margin: const EdgeInsets.only(right: 8),
+                                      decoration: BoxDecoration(
+                                        color: Colors
+                                            .white, // Fondo blanco para mejor contraste
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                          color: Colors.white24,
+                                          width: 1.5,
+                                        ),
+                                      ),
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(7),
+                                        child: DynamicStoreLogo(
+                                          height: context.isTv ? 56.0 : 41.0,
+                                          borderRadius: 7.0,
+                                        ),
+                                      ),
                                     ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      _audioEnabled
-                                          ? 'Silenciar sonido'
-                                          : 'Activar sonido',
+
+                                    // Logo KLK
+                                    Container(
+                                      width: context.isTv ? 60.0 : 45.0,
+                                      height: context.isTv ? 60.0 : 45.0,
+                                      decoration: BoxDecoration(
+                                        color: Colors
+                                            .white, // Fondo blanco como en la imagen
+                                        borderRadius: BorderRadius.circular(8),
+                                        // Borde removido como solicitado
+                                      ),
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(7),
+                                        child: _buildLogoImage(
+                                          'assets/logos/logo_klk.png',
+                                          context.isTv
+                                              ? 56.0
+                                              : 41.0, // Tamaño ligeramente menor para padding
+                                        ),
+                                      ),
                                     ),
                                   ],
                                 ),
-                              ),
-                              if (kIsWeb) ...[
-                                PopupMenuItem(
-                                  value: 'toggle_tts',
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        _ttsEnabled
-                                            ? Icons.record_voice_over
-                                            : Icons.voice_over_off,
-                                        color: _ttsEnabled
-                                            ? Colors.green
-                                            : Colors.grey,
+                                const SizedBox(width: 12),
+                                Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'KLK SISTEMAS',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: context.isTv
+                                            ? context.sp(
+                                                1.8,
+                                              ) // Aumentado de 1.5 a 1.8
+                                            : context.sp(
+                                                2.2,
+                                              ), // Aumentado de 1.8 a 2.2
+                                        fontWeight: FontWeight.bold,
+                                        letterSpacing: 2.0,
                                       ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        _ttsEnabled
-                                            ? 'Desactivar voz'
-                                            : 'Activar voz',
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                PopupMenuItem(
-                                  value: 'test_tts',
-                                  child: Row(
-                                    children: [
-                                      const Icon(
-                                        Icons.volume_up,
-                                        color: Colors.blue,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      const Text('Probar voz (solo web)'),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 ),
                               ],
-                            ],
+                            ),
                           ),
-                          const SizedBox(width: 8),
 
-                          // Reloj
-                          Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.end,
+                          // Reloj y Control de Audio
+                          Row(
                             children: [
-                              Text(
-                                _formatTime(),
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: context.isTv
-                                      ? context.sp(
-                                          2.5,
-                                        ) // Aumentado de 1.8 a 2.5
-                                      : context.sp(
-                                          3.0,
-                                        ), // Aumentado de 2.5 a 3.0
-                                  fontWeight: FontWeight.w900,
-                                  fontFamily: 'monospace',
+                              // Botón de control de audio
+                              PopupMenuButton<String>(
+                                icon: Icon(
+                                  _audioEnabled
+                                      ? Icons.volume_up
+                                      : Icons.volume_off,
+                                  color: _audioEnabled ? Colors.white : Colors.grey,
+                                  size: context.isTv ? 32.0 : 28.0, // Aumentado
                                 ),
+                                tooltip: 'Configuración de audio',
+                                onSelected: (value) {
+                                  if (value == 'toggle_audio') {
+                                    _toggleAudio();
+                                  } else if (value == 'toggle_tts' && kIsWeb) {
+                                    setState(() {
+                                      _ttsEnabled = !_ttsEnabled;
+                                    });
+                                  } else if (value == 'test_tts') {
+                                    _testTts();
+                                  }
+                                },
+                                itemBuilder: (context) => [
+                                  PopupMenuItem(
+                                    value: 'toggle_audio',
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          _audioEnabled
+                                              ? Icons.volume_off
+                                              : Icons.volume_up,
+                                          color: _audioEnabled
+                                              ? Colors.red
+                                              : Colors.green,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          _audioEnabled
+                                              ? 'Silenciar sonido'
+                                              : 'Activar sonido',
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (kIsWeb) ...[
+                                    PopupMenuItem(
+                                      value: 'toggle_tts',
+                                      child: Row(
+                                        children: [
+                                          Icon(
+                                            _ttsEnabled
+                                                ? Icons.record_voice_over
+                                                : Icons.voice_over_off,
+                                            color: _ttsEnabled
+                                                ? Colors.green
+                                                : Colors.grey,
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            _ttsEnabled
+                                                ? 'Desactivar voz'
+                                                : 'Activar voz',
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    PopupMenuItem(
+                                      value: 'test_tts',
+                                      child: Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.volume_up,
+                                            color: Colors.blue,
+                                          ),
+                                          const SizedBox(width: 8),
+                                          const Text('Probar voz (solo web)'),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
-                              Text(
-                                _formatDate(),
-                                style: TextStyle(
-                                  color: const Color(0xFF555555),
-                                  fontSize: context.isTv
-                                      ? context.sp(
-                                          1.3,
-                                        ) // Aumentado de 0.9 a 1.3
-                                      : context.sp(
-                                          1.6,
-                                        ), // Aumentado de 1.2 a 1.6
-                                  fontWeight: FontWeight.bold,
-                                ),
+                              const SizedBox(width: 8),
+
+                              // Reloj
+                              Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    _formatTime(),
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: context.isTv
+                                          ? context.sp(
+                                              2.5,
+                                            ) // Aumentado de 1.8 a 2.5
+                                          : context.sp(
+                                              3.0,
+                                            ), // Aumentado de 2.5 a 3.0
+                                      fontWeight: FontWeight.w900,
+                                      fontFamily: 'monospace',
+                                    ),
+                                  ),
+                                  Text(
+                                    _formatDate(),
+                                    style: TextStyle(
+                                      color: const Color(0xFF555555),
+                                      fontSize: context.isTv
+                                          ? context.sp(
+                                              1.3,
+                                            ) // Aumentado de 0.9 a 1.3
+                                          : context.sp(
+                                              1.6,
+                                            ), // Aumentado de 1.2 a 1.6
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
                         ],
                       ),
-                    ],
-                  ),
-                ),
+                    ),
 
-                // ─── CUERPO PRINCIPAL (Adaptable a Orientación) ───
-                Expanded(
-                  child: isLandscape
-                      ? _buildLandscapeLayout(
-                          currentTicket,
-                          ledPrimary,
-                          ledSecondary,
-                        )
-                      : _buildPortraitLayout(
-                          currentTicket,
-                          ledPrimary,
-                          ledSecondary,
-                        ),
-                ),
+                    // ─── CUERPO PRINCIPAL (Adaptable a Orientación) ───
+                    Expanded(
+                      child: isLandscape
+                          ? _buildLandscapeLayout(
+                              currentTicket,
+                              ledPrimary,
+                              ledSecondary,
+                            )
+                          : _buildPortraitLayout(
+                              currentTicket,
+                              ledPrimary,
+                              ledSecondary,
+                            ),
+                    ),
 
-                // ─── BARRA INFERIOR (Footer informativo) ───
-                Container(
-                  height: context.hp(4),
-                  color: const Color(0xFF0A0A0A),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Expanded(
-                        child: Container(
-                          height: 1,
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                Colors.transparent,
-                                ledPrimary,
-                                Colors.transparent,
-                              ],
+                    // ─── BARRA INFERIOR (Footer informativo) ───
+                    Container(
+                      height: context.hp(4),
+                      color: const Color(0xFF0A0A0A),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: Container(
+                              height: 1,
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    Colors.transparent,
+                                    ledPrimary,
+                                    Colors.transparent,
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                        child: Text(
-                          '2026 — KLK SISTEMAS C.A',
-                          style: TextStyle(
-                            color: const Color(0xFF444444),
-                            fontSize: context.isTv
-                                ? context.sp(0.8)
-                                : context.sp(1.1),
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 2.0,
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: Container(
-                          height: 1,
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                Colors.transparent,
-                                ledPrimary,
-                                Colors.transparent,
-                              ],
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                            child: Text(
+                              '2026 — KLK SISTEMAS C.A',
+                              style: TextStyle(
+                                color: const Color(0xFF444444),
+                                fontSize: context.isTv
+                                    ? context.sp(0.8)
+                                    : context.sp(1.1),
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 2.0,
+                              ),
                             ),
                           ),
-                        ),
+                          Expanded(
+                            child: Container(
+                              height: 1,
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    Colors.transparent,
+                                    ledPrimary,
+                                    Colors.transparent,
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              // Pixel invisible en movimiento anti-screensaver
+              Positioned(
+                top: _antiScreenSaverPos,
+                left: _antiScreenSaverPos,
+                child: const Opacity(
+                  opacity: 0.01,
+                  child: SizedBox(width: 1, height: 1),
+                ),
+              ),
+            ],
           ),
         );
       }, // builder
